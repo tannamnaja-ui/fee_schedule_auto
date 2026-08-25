@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>รายการตัวเลือก fee_schedule ที่ผูกกับห้องตรวจ · ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/theme.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
+<!--BOOTSTRAP-->
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="logo">🌸</div>
+        <div>ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ<small id="hospLine">&nbsp;</small></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="who"><span class="avatar" id="avatar">·</span><span id="whoName">…</span></div>
+      <a class="btn ghost sm" href="/connection">⚙️ ตั้งค่าการเชื่อมต่อ</a>
+      <button class="btn sm" id="btnLogout">ออกจากระบบ</button>
+    </div>
+  </header>
+
+  <div class="container" style="max-width:1020px;padding-top:22px">
+    <p class="crumb"><a href="/app">หน้าหลัก</a> <span>›</span> รายการตัวเลือก fee_schedule ที่ผูกกับห้องตรวจ</p>
+
+    <div class="alert" id="msg"></div>
+
+    <section class="card fade-in">
+      <div class="card-head">
+        <div class="icon">🧾</div>
+        <div>
+          <h2>รายการตัวเลือก fee_schedule ที่ผูกกับห้องตรวจ</h2>
+          <p>อ่านจากตาราง depcode_fee_schedule ของ HOSxP · แสดงอย่างเดียว ไม่มีการแก้ไข</p>
+        </div>
+        <div class="spacer"></div>
+        <span class="badge tint" id="rowCount">0</span>
+        <button class="btn sm" id="btnReload">🔄 รีเฟรช</button>
+      </div>
+
+      <div class="card-body">
+        <div class="field" style="margin-bottom:14px">
+          <label for="kw">ค้นหา</label>
+          <input type="text" id="kw" placeholder="พิมพ์รหัสห้องตรวจ ชื่อห้องตรวจ ชนิด fee_schedule หรือ adp_code" autocomplete="off">
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:1%">รหัสห้องตรวจ</th>
+                <th>ห้องตรวจ</th>
+                <th>ชนิด fee_schedule</th>
+                <th style="width:1%">adp_code</th>
+              </tr>
+            </thead>
+            <tbody id="kskRows">
+              <tr><td colspan="4"><div class="empty">กำลังโหลด…</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="footnote">ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ · พอร์ต 3005</div>
+</div>
+
+<script src="/js/fsx.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/shell.js"></script>
+<script src="/js/ksk-fee-schedule.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "add-adp-fee-schedule",
+  "version": "1.0.0",
+  "description": "ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ หลังเลือก fee_schedule",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2",
+    "mysql2": "^3.11.5",
+    "pg": "^8.13.1"
+  }
+}

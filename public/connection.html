@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ตั้งค่าการเชื่อมต่อ · ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/theme.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
+<!--BOOTSTRAP-->
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="logo">⚙️</div>
+        <div>ตั้งค่าการเชื่อมต่อ<small>กำหนดฐานข้อมูลและ token ของสถานพยาบาล</small></div>
+      </div>
+      <div class="spacer"></div>
+      <a class="btn ghost sm" href="/">← กลับหน้าเข้าสู่ระบบ</a>
+    </div>
+  </header>
+
+  <div class="container" style="max-width:920px;padding-top:26px">
+    <div class="alert" id="msg"></div>
+
+    <form id="connForm" class="card fade-in">
+      <div class="card-head">
+        <div class="icon">🗄️</div>
+        <div>
+          <h2>ข้อมูลฐานข้อมูล</h2>
+          <p>เลือกชนิดฐานข้อมูลและกรอกข้อมูลการเชื่อมต่อของโรงพยาบาล</p>
+        </div>
+      </div>
+
+      <div class="card-body">
+        <div class="field">
+          <label for="driver">ชนิดฐานข้อมูล</label>
+          <div class="input-wrap">
+            <span class="lead">🧩</span>
+            <select id="driver">
+              <option value="mysql">MySQL / MariaDB</option>
+              <option value="pg">PostgreSQL</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid c2">
+          <div class="field">
+            <label for="host">IP Server</label>
+            <div class="input-wrap">
+              <span class="lead">🌐</span>
+              <input type="text" id="host" placeholder="เช่น 192.168.1.10" autocomplete="off">
+            </div>
+          </div>
+          <div class="field">
+            <label for="port">Port</label>
+            <div class="input-wrap">
+              <span class="lead">🔌</span>
+              <input type="number" id="port" placeholder="3306" autocomplete="off">
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="database">Database</label>
+          <div class="input-wrap">
+            <span class="lead">📚</span>
+            <input type="text" id="database" placeholder="เช่น hos" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="grid c2">
+          <div class="field">
+            <label for="dbuser">username</label>
+            <div class="input-wrap">
+              <span class="lead">👤</span>
+              <input type="text" id="dbuser" placeholder="username ของฐานข้อมูล" autocomplete="off">
+            </div>
+          </div>
+          <div class="field">
+            <label for="dbpass">password</label>
+            <div class="input-wrap">
+              <span class="lead">🔑</span>
+              <input type="password" id="dbpass" placeholder="password ของฐานข้อมูล" autocomplete="new-password">
+            </div>
+            <div class="hint" id="pwdHint"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-head" style="border-top:1px solid var(--line)">
+        <div class="icon">🎫</div>
+        <div>
+          <h2>token ของสถานพยาบาล</h2>
+          <p>ใช้ยืนยันตัวตนกับ API ขึ้นต้นด้วยรหัสสถานพยาบาล ตามด้วยรหัสสุ่ม 10 หลัก</p>
+        </div>
+      </div>
+
+      <div class="card-body">
+        <div class="grid c2">
+          <div class="field">
+            <label for="hospitalCode">รหัสสถานพยาบาล</label>
+            <div class="input-wrap">
+              <span class="lead">🏥</span>
+              <input type="text" id="hospitalCode" placeholder="เช่น 10670" autocomplete="off">
+            </div>
+          </div>
+          <div class="field">
+            <label for="hospitalName">ชื่อสถานพยาบาล</label>
+            <div class="input-wrap">
+              <span class="lead">📛</span>
+              <input type="text" id="hospitalName" placeholder="ชื่อโรงพยาบาล (ไม่บังคับ)" autocomplete="off">
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="token">token</label>
+          <div class="token-box">
+            <input type="text" id="token" placeholder="กดปุ่มสร้าง token" readonly>
+            <button type="button" class="btn soft" id="btnGen">🎲 สร้าง token</button>
+            <button type="button" class="btn" id="btnCopy">📋 คัดลอก</button>
+          </div>
+          <div class="hint">
+            ทุกคำขอที่เข้ามาที่ API ต้องแนบ token นี้ในส่วนหัว <span class="mono">x-fs-token</span>
+            ถ้าไม่มี token ระบบจะไม่ส่งข้อมูลกลับไป
+          </div>
+        </div>
+      </div>
+
+      <div class="card-foot">
+        <div class="btn-row end">
+          <button type="button" class="btn" id="btnTest">🔍 ทดสอบการเชื่อมต่อ</button>
+          <button type="submit" class="btn primary" id="btnSave">💾 บันทึกข้อมูลเชื่อมต่อ</button>
+        </div>
+      </div>
+    </form>
+
+    <div class="card fade-in" id="resultCard" style="margin-top:18px;display:none">
+      <div class="card-head">
+        <div class="icon">📋</div>
+        <div><h2>ผลการทดสอบ</h2></div>
+      </div>
+      <div class="card-body" id="resultBody"></div>
+    </div>
+  </div>
+
+  <div class="footnote">ข้อมูลการเชื่อมต่อจะถูกจดจำไว้ในเครื่องนี้ · รหัสผ่านถูกเก็บแบบเข้ารหัส</div>
+</div>
+
+<script src="/js/fsx.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/connection.js"></script>
+</body>
+</html>

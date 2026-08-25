@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ทะเบียนผู้ได้รับ fee_schedule · ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/theme.css">
+<style>
+  /* หน้าทะเบียนมีคอลัมน์เยอะ จึงขยายกรอบกว้างกว่าหน้าอื่น และขยายแถบหัวให้เท่ากัน */
+  .topbar-inner { max-width: 1560px; }
+  .container.wide { max-width: 1560px; }
+  /* ชื่อสถานะต้องอยู่บรรทัดเดียว ไม่ตัดคำ */
+  td.st, th.st { white-space: nowrap; }
+  td.st .badge { white-space: nowrap; }
+</style>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
+<!--BOOTSTRAP-->
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="logo">🌸</div>
+        <div>ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ<small id="hospLine">&nbsp;</small></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="who"><span class="avatar" id="avatar">·</span><span id="whoName">…</span></div>
+      <a class="btn ghost sm" href="/connection">⚙️ ตั้งค่าการเชื่อมต่อ</a>
+      <button class="btn sm" id="btnLogout">ออกจากระบบ</button>
+    </div>
+  </header>
+
+  <div class="container wide" style="padding-top:22px">
+    <p class="crumb"><a href="/app">หน้าหลัก</a> <span>›</span> ทะเบียนผู้ได้รับ fee_schedule</p>
+
+    <div class="alert" id="msg"></div>
+
+    <!-- ---------------------------------------------- ตัวดีดค่าใช้จ่าย ADP -->
+    <section class="card fade-in">
+      <div class="card-head">
+        <div class="icon">⚡</div>
+        <div>
+          <h2>ดีดค่าใช้จ่าย ADP อัตโนมัติ</h2>
+          <p>เปิดสวิตช์ไว้ ระบบจะตรวจให้ทุก 10 นาที เจอ vn ที่ยังไม่มีค่าใช้จ่ายก็ดีดให้ทันที ตามเงื่อนไขของคิวรี่ ไม่จำกัดวันที่</p>
+        </div>
+        <div class="spacer"></div>
+        <span class="badge off" id="adpBadge">ปิดอยู่</span>
+      </div>
+
+      <div class="card-body">
+        <label class="switch" style="margin-bottom:14px;display:flex">
+          <input type="checkbox" id="adpEnabled">
+          <span class="track"></span>
+          <span class="lbl">เปิดการดีดค่าใช้จ่ายอัตโนมัติ (เขียนลง opitemrece จริง)</span>
+        </label>
+
+        <div class="grid c2">
+          <div class="field" style="margin-bottom:0">
+            <label>รอดีดอยู่ตอนนี้</label>
+            <input type="text" id="adpPending" readonly value="กำลังตรวจสอบ…">
+            <div class="hint">นับทุก vn ที่ auto_opi_guid_1 ยังว่าง ไม่จำกัดวันที่ · ที่ vn นั้นมีอยู่แล้วจะไม่ดีดซ้ำ</div>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label>บันทึกกิจกรรมในนาม</label>
+            <input type="text" id="adpOfficer" readonly value="—">
+            <div class="hint">officer_id ที่เขียนลง officer_activity_log</div>
+          </div>
+        </div>
+
+        <p class="hint" id="adpSchedule" style="margin-top:14px">—</p>
+
+        <div class="btn-row end" style="margin-top:12px">
+          <a class="btn outline sm" href="/app/adp-log">📜 ประวัติการเพิ่ม</a>
+          <div class="spacer"></div>
+          <button class="btn sm" id="btnAdpRunRange">▶️ ดีดเฉพาะช่วงวันที่ที่เลือก</button>
+          <button class="btn sm danger" id="btnAdpRunAll">⚡ ดีดทั้งหมดที่ค้าง</button>
+          <button class="btn primary sm" id="btnAdpSave">💾 บันทึกการตั้งค่า</button>
+        </div>
+
+        <p class="hint" id="adpLastRun" style="margin-top:14px">ยังไม่มีการประมวลผลในรอบนี้</p>
+      </div>
+    </section>
+
+    <!-- ---------------------------------------------- ทะเบียนผู้ได้รับ fee_schedule -->
+    <section class="card fade-in" style="margin-top:20px">
+      <div class="card-head">
+        <div class="icon">📋</div>
+        <div>
+          <h2>ทะเบียนผู้ได้รับ fee_schedule</h2>
+          <p>ผู้ป่วยที่ visit มีการเลือก fee_schedule พร้อมสถานะว่าดีดค่าใช้จ่าย ADP แล้วหรือยัง</p>
+        </div>
+        <div class="spacer"></div>
+        <span class="badge tint" id="rowCount">0</span>
+      </div>
+
+      <div class="card-body">
+        <div class="grid c4">
+          <div class="field" style="margin-bottom:0">
+            <label for="dFrom">วันที่เริ่มต้น</label>
+            <input type="date" id="dFrom">
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label for="dTo">วันที่สิ้นสุด</label>
+            <input type="date" id="dTo">
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label for="fStatus">สถานะค่าใช้จ่าย</label>
+            <select id="fStatus">
+              <option value="">ทั้งหมด</option>
+              <option value="N">ยังไม่มีค่าใช้จ่าย ADP</option>
+              <option value="Y">เพิ่มค่าใช้จ่าย ADP แล้ว</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label for="kw">ค้นหาในผลลัพธ์</label>
+            <input type="text" id="kw" placeholder="HN ชื่อผู้ป่วย ห้องตรวจ ชนิด fee_schedule หรือสิทธิ" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="btn-row end" style="margin-top:14px">
+          <button class="btn ghost sm" id="btnToday">วันนี้</button>
+          <button class="btn ghost sm" id="btnWeek">7 วันล่าสุด</button>
+          <button class="btn ghost sm" id="btnMonth">เดือนนี้</button>
+          <div class="spacer"></div>
+          <button class="btn sm" id="btnCsv">⬇️ บันทึกเป็น CSV</button>
+          <button class="btn primary sm" id="btnSearch">🔍 แสดงข้อมูล</button>
+        </div>
+
+        <div class="btn-row" style="margin-top:14px;gap:8px">
+          <span class="badge tint" id="sumTotal">ทั้งหมด 0</span>
+          <span class="badge on" id="sumCharged">เพิ่มค่าใช้จ่ายแล้ว 0</span>
+          <span class="badge warn" id="sumNot">ยังไม่มีค่าใช้จ่าย 0</span>
+        </div>
+
+        <div class="table-wrap" style="margin-top:16px">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:1%">HN</th>
+                <th>ชื่อผู้ป่วย</th>
+                <th style="width:1%">วันที่รับบริการ</th>
+                <th>ห้องตรวจ</th>
+                <th>ชนิด fee_schedule</th>
+                <th>สิทธิการรักษา</th>
+                <th class="st" style="width:1%">สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="regRows">
+              <tr><td colspan="7"><div class="empty">เลือกช่วงวันที่แล้วกด "แสดงข้อมูล"</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="footnote">ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ · พอร์ต 3005</div>
+</div>
+
+<script src="/js/fsx.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/shell.js"></script>
+<script src="/js/auto-charge.js"></script>
+</body>
+</html>

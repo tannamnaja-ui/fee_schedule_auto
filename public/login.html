@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>เข้าสู่ระบบ · ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/theme.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
+<!--BOOTSTRAP-->
+</head>
+<body>
+<div class="page">
+  <div class="center-wrap">
+    <form class="card login-card fade-in" id="loginForm" autocomplete="on">
+      <div class="login-logo">🌸</div>
+      <h1 class="login-title">ระบบเพิ่มค่าบริการอัตโนมัติ</h1>
+      <p class="login-sub">เพิ่มค่าบริการตาม fee_schedule ให้อัตโนมัติหลังเลือกสิทธิ</p>
+
+      <div class="alert" id="msg"></div>
+
+      <div class="field">
+        <label for="username">ชื่อผู้ใช้</label>
+        <div class="input-wrap">
+          <span class="lead">👤</span>
+          <input type="text" id="username" name="username" placeholder="username" autocomplete="username" required>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="password">รหัสผ่าน</label>
+        <div class="input-wrap">
+          <span class="lead">🔒</span>
+          <input type="password" id="password" name="password" placeholder="password" autocomplete="current-password" required>
+        </div>
+      </div>
+
+      <div class="btn-row" style="margin-top:20px">
+        <button type="submit" class="btn primary block" id="btnLogin">เข้าสู่ระบบ</button>
+      </div>
+
+      <div class="divider">หรือ</div>
+
+      <a class="btn soft block" href="/connection">⚙️ ตั้งค่าการเชื่อมต่อ</a>
+
+      <p class="hint" style="text-align:center;margin-top:16px" id="connState">กำลังตรวจสอบการเชื่อมต่อ…</p>
+    </form>
+  </div>
+  <div class="footnote">ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ · พอร์ต 3005</div>
+</div>
+
+<script src="/js/fsx.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/login.js"></script>
+</body>
+</html>
