@@ -40,6 +40,8 @@
         </div>
         <div class="spacer"></div>
         <span class="badge tint" id="rowCount">0</span>
+        <button type="button" class="about-btn" data-about="ksk">ℹ️ เงื่อนไข</button>
+        <button class="btn sm" id="btnXlsx">⬇️ Export Excel</button>
         <button class="btn sm" id="btnReload">🔄 รีเฟรช</button>
       </div>
 
@@ -55,12 +57,13 @@
               <tr>
                 <th style="width:1%">รหัสห้องตรวจ</th>
                 <th>ห้องตรวจ</th>
+                <th style="width:1%">รหัส fee_schedule</th>
                 <th>ชนิด fee_schedule</th>
                 <th style="width:1%">adp_code</th>
               </tr>
             </thead>
             <tbody id="kskRows">
-              <tr><td colspan="4"><div class="empty">กำลังโหลด…</div></td></tr>
+              <tr><td colspan="5"><div class="empty">กำลังโหลด…</div></td></tr>
             </tbody>
           </table>
         </div>
@@ -74,6 +77,8 @@
 <script src="/js/fsx.js"></script>
 <script src="/js/api.js"></script>
 <script src="/js/shell.js"></script>
+<script src="/js/about.js"></script>
+<script src="/js/xlsx-lite.js"></script>
 <script src="/js/ksk-fee-schedule.js"></script>
 </body>
 </html>

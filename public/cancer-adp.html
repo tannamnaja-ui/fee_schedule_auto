@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>เพิ่ม ADP CANCER ตามรหัสโรค · ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/theme.css">
+<style>
+  .topbar-inner { max-width: 1400px; }
+  .container.wide { max-width: 1400px; }
+  td.st, th.st { white-space: nowrap; }
+</style>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
+<!--BOOTSTRAP-->
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="logo">🌸</div>
+        <div>ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ<small id="hospLine">&nbsp;</small></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="who"><span class="avatar" id="avatar">·</span><span id="whoName">…</span></div>
+      <a class="btn ghost sm" href="/connection">⚙️ ตั้งค่าการเชื่อมต่อ</a>
+      <button class="btn sm" id="btnLogout">ออกจากระบบ</button>
+    </div>
+  </header>
+
+  <div class="container wide" style="padding-top:22px">
+    <p class="crumb"><a href="/app">หน้าหลัก</a> <span>›</span> เพิ่ม ADP CANCER ตามรหัสโรค</p>
+
+    <div class="alert" id="msg"></div>
+
+    <!-- ---------------------------------------------- ตั้งค่าอัตโนมัติ -->
+    <section class="card fade-in">
+      <div class="card-head">
+        <div class="icon">🎗️</div>
+        <div>
+          <h2>เพิ่ม ADP CANCER ตามรหัสโรค</h2>
+          <p>visit ที่ลงรหัสโรคมะเร็งแต่ยังไม่มี ADP CANCER จะถูกเพิ่มรายการให้ · vn ที่มีแล้วจะไม่เพิ่มซ้ำ</p>
+        </div>
+        <div class="spacer"></div>
+        <span class="badge off" id="caBadge">ปิดอยู่</span>
+        <button type="button" class="about-btn" data-about="cancer">ℹ️ เงื่อนไข</button>
+      </div>
+
+      <div class="card-body">
+
+        <label class="switch" style="margin:0 0 14px;display:flex">
+          <input type="checkbox" id="caEnabled">
+          <span class="track"></span>
+          <span class="lbl">เพิ่มอัตโนมัติทุก 1 นาที (เขียนลง opitemrece จริง)</span>
+        </label>
+
+        <div class="grid c3">
+          <div class="field" style="margin-bottom:0">
+            <label for="caFrom">ดีดอัตโนมัติตั้งแต่ visit วันที่</label>
+            <input type="date" id="caFrom">
+            <div class="hint">รอบอัตโนมัติดูเฉพาะ visit ตั้งแต่วันนี้เป็นต้นไป ไม่ย้อนไปก่อนหน้า</div>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label>รอเพิ่มในขอบเขตอัตโนมัติ</label>
+            <input type="text" id="caPending" readonly value="—">
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label>บันทึกกิจกรรมในนาม</label>
+            <input type="text" id="caOfficer" readonly value="—">
+          </div>
+        </div>
+
+        <p class="hint" id="caSchedule" style="margin-top:14px">—</p>
+
+        <div class="btn-row end" style="margin-top:12px">
+          <a class="btn outline sm" href="/app/adp-log">📜 ประวัติการเพิ่ม</a>
+          <div class="spacer"></div>
+          <button class="btn sm danger" id="btnRun">▶️ เพิ่มเฉพาะช่วงวันที่ที่เลือก</button>
+          <button class="btn primary sm" id="btnSave">💾 บันทึกการตั้งค่า</button>
+        </div>
+
+        <p class="hint" id="caLastRun" style="margin-top:14px">ยังไม่มีการประมวลผลในรอบนี้</p>
+      </div>
+    </section>
+
+    <!-- ---------------------------------------------- ทะเบียน -->
+    <section class="card fade-in" style="margin-top:20px">
+      <div class="card-head">
+        <div class="icon">📋</div>
+        <div>
+          <h2>ผู้ป่วยที่ลงรหัสโรคมะเร็ง</h2>
+          <p>เลือกช่วงวันที่เพื่อดูรายการ และใช้ช่วงเดียวกันนี้กับปุ่ม "เพิ่มเฉพาะช่วงวันที่ที่เลือก"</p>
+        </div>
+        <div class="spacer"></div>
+        <span class="badge tint" id="rowCount">0</span>
+      </div>
+
+      <div class="card-body">
+        <div class="grid c4">
+          <div class="field" style="margin-bottom:0">
+            <label for="dFrom">วันที่เริ่มต้น</label>
+            <input type="date" id="dFrom">
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label for="dTo">วันที่สิ้นสุด</label>
+            <input type="date" id="dTo">
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label for="fStatus">สถานะ</label>
+            <select id="fStatus">
+              <option value="">ทั้งหมด</option>
+              <option value="N">ยังไม่มี ADP CANCER</option>
+              <option value="Y">มี ADP CANCER แล้ว</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label for="kw">ค้นหาในผลลัพธ์</label>
+            <input type="text" id="kw" placeholder="HN ชื่อ ห้องตรวจ รหัสโรค หรือสิทธิ" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="btn-row end" style="margin-top:14px">
+          <button class="btn ghost sm" id="btnToday">วันนี้</button>
+          <button class="btn ghost sm" id="btnWeek">7 วันล่าสุด</button>
+          <button class="btn ghost sm" id="btnMonth">เดือนนี้</button>
+          <div class="spacer"></div>
+          <button class="btn sm" id="btnCsv">⬇️ บันทึกเป็น CSV</button>
+          <button class="btn primary sm" id="btnSearch">🔍 แสดงข้อมูล</button>
+        </div>
+
+        <div class="btn-row" style="margin-top:14px;gap:8px">
+          <span class="badge tint" id="sumTotal">ทั้งหมด 0</span>
+          <span class="badge on" id="sumHas">มี ADP CANCER แล้ว 0</span>
+          <span class="badge warn" id="sumMissing">ยังไม่มี 0</span>
+        </div>
+
+        <div class="table-wrap" style="margin-top:16px">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:1%">HN</th>
+                <th>ชื่อผู้ป่วย</th>
+                <th style="width:1%">วันที่รับบริการ</th>
+                <th>ห้องตรวจ</th>
+                <th>รหัสโรค</th>
+                <th>สิทธิการรักษา</th>
+                <th class="st" style="width:1%">สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="rows">
+              <tr><td colspan="7"><div class="empty">กำลังโหลด…</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="footnote">ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ · พอร์ต 3005</div>
+</div>
+
+<script src="/js/fsx.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/shell.js"></script>
+<script src="/js/about.js"></script>
+<script src="/js/cancer-adp.js"></script>
+</body>
+</html>

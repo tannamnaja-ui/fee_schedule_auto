@@ -15,6 +15,8 @@
   /* ชื่อสถานะต้องอยู่บรรทัดเดียว ไม่ตัดคำ */
   td.st, th.st { white-space: nowrap; }
   td.st .badge { white-space: nowrap; }
+  /* เหตุผลที่ HOSxP ยังไม่ดีด แสดงใต้ป้ายสถานะ ให้ตัดบรรทัดได้ */
+  td.st .why { white-space: normal; font-size: 12px; color: var(--muted, #6b7a90); margin-top: 4px; max-width: 320px; }
 </style>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
 <!--BOOTSTRAP-->
@@ -45,10 +47,11 @@
         <div class="icon">⚡</div>
         <div>
           <h2>ดีดค่าใช้จ่าย ADP อัตโนมัติ</h2>
-          <p>เปิดสวิตช์ไว้ ระบบจะตรวจให้ทุก 10 นาที เจอ vn ที่ยังไม่มีค่าใช้จ่ายก็ดีดให้ทันที ตามเงื่อนไขของคิวรี่ ไม่จำกัดวันที่</p>
+          <p>เปิดสวิตช์ไว้ ระบบจะตรวจให้ทุก 3 นาที เจอ vn ที่ยังไม่มีค่าใช้จ่ายก็ดีดให้ทันที ตามเงื่อนไขของคิวรี่ ไม่จำกัดวันที่</p>
         </div>
         <div class="spacer"></div>
         <span class="badge off" id="adpBadge">ปิดอยู่</span>
+        <button type="button" class="about-btn" data-about="adp">ℹ️ เงื่อนไข</button>
       </div>
 
       <div class="card-body">
@@ -76,7 +79,7 @@
         <div class="btn-row end" style="margin-top:12px">
           <a class="btn outline sm" href="/app/adp-log">📜 ประวัติการเพิ่ม</a>
           <div class="spacer"></div>
-          <button class="btn sm" id="btnAdpRunRange">▶️ ดีดเฉพาะช่วงวันที่ที่เลือก</button>
+          <button class="btn sm" id="btnAdpRunRange" title="รวมถึงชนิด 101-108 ที่ HOSxP ดีดเองไม่สำเร็จ เช่น ไม่พบ ADP Code WALKIN (รอบอัตโนมัติไม่ดีดส่วนนี้)">▶️ ดีดเฉพาะช่วงวันที่ที่เลือก</button>
           <button class="btn sm danger" id="btnAdpRunAll">⚡ ดีดทั้งหมดที่ค้าง</button>
           <button class="btn primary sm" id="btnAdpSave">💾 บันทึกการตั้งค่า</button>
         </div>
@@ -111,7 +114,11 @@
             <label for="fStatus">สถานะค่าใช้จ่าย</label>
             <select id="fStatus">
               <option value="">ทั้งหมด</option>
-              <option value="N">ยังไม่มีค่าใช้จ่าย ADP</option>
+              <option value="N">รอดีดค่าใช้จ่าย ADP</option>
+              <option value="X">ไม่มีรายการ ADP ให้ดีด</option>
+              <option value="P">ดีดจากโปรแกรม (ทั้งหมด)</option>
+              <option value="PY">ดีดจากโปรแกรม · ดีดแล้ว</option>
+              <option value="PN">ดีดจากโปรแกรม · ยังไม่ดีด</option>
               <option value="Y">เพิ่มค่าใช้จ่าย ADP แล้ว</option>
             </select>
           </div>
@@ -133,7 +140,9 @@
         <div class="btn-row" style="margin-top:14px;gap:8px">
           <span class="badge tint" id="sumTotal">ทั้งหมด 0</span>
           <span class="badge on" id="sumCharged">เพิ่มค่าใช้จ่ายแล้ว 0</span>
-          <span class="badge warn" id="sumNot">ยังไม่มีค่าใช้จ่าย 0</span>
+          <span class="badge warn" id="sumNot">รอดีด 0</span>
+          <span class="badge off" id="sumNoAdp" title="ชนิด fee_schedule นี้ไม่มี adp_code หรือรายการ nondrugitems ที่ผูกไว้ถูกปิดใช้งาน ตัวดีดจึงไม่มีอะไรให้ดีด">ไม่มีรายการ ADP ให้ดีด 0</span>
+          <span class="badge tint" id="sumProgram" title="ชนิด fee_schedule 101-108 (ยกเว้น 104) HOSxP ดีดค่าใช้จ่ายให้เอง">ดีดจากโปรแกรม 0</span>
         </div>
 
         <div class="table-wrap" style="margin-top:16px">
@@ -165,6 +174,7 @@
 <script src="/js/fsx.js"></script>
 <script src="/js/api.js"></script>
 <script src="/js/shell.js"></script>
+<script src="/js/about.js"></script>
 <script src="/js/auto-charge.js"></script>
 </body>
 </html>

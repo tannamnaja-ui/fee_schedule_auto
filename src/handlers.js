@@ -6,6 +6,9 @@ const schema = require('./schema');
 const auth = require('./auth');
 const engine = require('./engine');
 const adp = require('./adp');
+const cancer = require('./cancer');
+const dentpreg = require('./dentpreg');
+const palliative = require('./palliative');
 
 /**
  * ตารางเส้น API ทั้งหมดของระบบ
@@ -334,7 +337,8 @@ route('rule.delete', 'session', async (p) => {
 route('ksk.list', 'session', async () => {
   const db = await dbm.getShared();
   const rows = await db.query(
-    'select k.depcode,k.department,nhso_fee_schedule_type_name,n.adp_code ' +
+    'select k.depcode,k.department,d.nhso_fee_schedule_type_id,' +
+    'nhso_fee_schedule_type_name,n.adp_code ' +
     'from depcode_fee_schedule d ' +
     'left outer join kskdepartment k on k.depcode=d.depcode ' +
     'left outer join nhso_fee_schedule_type n on n.nhso_fee_schedule_type_id=d.nhso_fee_schedule_type_id ' +
@@ -344,6 +348,7 @@ route('ksk.list', 'session', async () => {
     rows: rows.map(r => ({
       depcode: r.depcode == null ? '' : String(r.depcode),
       department: r.department == null ? '' : String(r.department),
+      nhso_fee_schedule_type_id: r.nhso_fee_schedule_type_id == null ? '' : String(r.nhso_fee_schedule_type_id),
       nhso_fee_schedule_type_name: r.nhso_fee_schedule_type_name == null ? '' : String(r.nhso_fee_schedule_type_name),
       adp_code: r.adp_code == null ? '' : String(r.adp_code)
     }))
@@ -416,13 +421,32 @@ const FS_REG_FROM =
   ' JOIN ovst_fee_schedule f ON f.vn = o.vn' +
   ' LEFT OUTER JOIN pttype p ON p.pttype = o.pttype' +
   ' LEFT OUTER JOIN patient pp ON pp.hn = o.hn' +
-  ' LEFT OUTER JOIN kskdepartment k ON k.depcode = f.depcode' +
+  // ห้องตรวจแสดงตามห้องหลักของ visit (ovst.main_dep) ไม่ใช่ห้องที่กดเลือก fee_schedule
+  ' LEFT OUTER JOIN kskdepartment k ON k.depcode = o.main_dep' +
   ' LEFT OUTER JOIN nhso_fee_schedule_type fs ON fs.nhso_fee_schedule_type_id = f.nhso_fee_schedule_type_id' +
+  // ผลตรวจของ HOSxP เอง 1 แถวต่อ vn: data_ok Y = มีรายการค่าบริการครบ, N = ยังขาด (เหตุผลอยู่ใน data_error_desc)
+  ' LEFT OUTER JOIN ovst_fee_schedule_summary s ON s.vn = f.vn' +
   ' WHERE o.vstdate BETWEEN ? AND ?';
 
-// คิวรี่สรุปไม่ต้องใช้ชื่อชนิด fee_schedule จึงตัด join ที่ไม่จำเป็นออก
-const FS_SUM_FROM = FS_REG_FROM.replace(
-  ' LEFT OUTER JOIN nhso_fee_schedule_type fs ON fs.nhso_fee_schedule_type_id = f.nhso_fee_schedule_type_id', '');
+// ชนิด fee_schedule นี้มีรายการ ADP ให้ดีดหรือไม่ (เงื่อนไขเดียวกับตัวดีดใน adp.js)
+// ชนิดที่ไม่มี adp_code หรือ nondrugitems ที่ผูกไว้ถูกปิดหมด จะไม่มีวันถูกดีด ต้องแยกออกจาก "รอดีด"
+const FS_HAS_ADP =
+  "EXISTS (SELECT 1 FROM nondrugitems n WHERE n.nhso_adp_code = fs.adp_code AND n.icode IS NOT NULL AND n.istatus = 'Y')";
+
+// สถานะค่าใช้จ่ายของแต่ละแถว fee_schedule (ใช้แสดงผลเท่านั้น ไม่กระทบเงื่อนไขของตัวดีด)
+//   ดีดจากโปรแกรม: ชนิด 101-108 HOSxP ดีดค่าใช้จ่ายให้เอง ยกเว้น 104 ที่แสดงสถานะตามจริง
+//     3 = ดีดแล้ว (HOSxP ตรวจผ่าน data_ok = Y หรือมี auto_opi_guid_1 แล้ว)
+//         ต้องนับ guid ด้วย เพราะ data_ok ไม่ถูกคำนวณใหม่หลังระบบนี้ดีดให้ (เช่น 106 ค้าง N ทั้งที่มีรายการแล้ว)
+//     4 = ยังไม่ดีด (data_ok = N), 5 = HOSxP ยังไม่ได้ตรวจ (ไม่มีแถวใน ovst_fee_schedule_summary)
+//   1 = เพิ่มค่าใช้จ่าย ADP แล้ว, 0 = รอดีด, 2 = ไม่มีรายการ ADP ให้ดีด
+const FS_PROGRAM = 'f.nhso_fee_schedule_type_id BETWEEN 101 AND 108 AND f.nhso_fee_schedule_type_id <> 104';
+const FS_STATUS =
+  ' CASE WHEN ' + FS_PROGRAM + ' THEN' +
+  "   CASE WHEN s.data_ok = 'Y' OR f.auto_opi_guid_1 IS NOT NULL THEN 3 WHEN s.data_ok = 'N' THEN 4 ELSE 5 END" +
+  ' WHEN f.auto_opi_guid_1 IS NOT NULL THEN 1' +
+  ' WHEN ' + FS_HAS_ADP + ' THEN 0' +
+  ' ELSE 2 END';
+const FS_STATUS_CODE = { Y: [1], N: [0], X: [2], P: [3, 4, 5], PY: [3], PN: [4, 5] };
 
 route('visit.feeSchedule', 'session', async (p) => {
   const db = await dbm.getShared();
@@ -433,37 +457,38 @@ route('visit.feeSchedule', 'session', async (p) => {
   }
   if (from > to) return { ok: false, message: 'วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด' };
 
-  // Y = ดีดค่าใช้จ่ายแล้ว, N = ยังไม่ดีด, ว่าง = ทั้งหมด
-  const status = (p.status === 'Y' || p.status === 'N') ? p.status : '';
+  // Y = ดีดค่าใช้จ่ายแล้ว, N = รอดีด, X = ไม่มีรายการ ADP ให้ดีด, P = ดีดจากโปรแกรม, ว่าง = ทั้งหมด
+  const status = Object.prototype.hasOwnProperty.call(FS_STATUS_CODE, p.status) ? p.status : '';
   const limit = Math.min(5000, Math.max(1, Number(p.limit) || 3000));
 
-  let where = '';
-  if (status === 'N') where = ' AND f.auto_opi_guid_1 IS NULL';
-  if (status === 'Y') where = ' AND f.auto_opi_guid_1 IS NOT NULL';
+  const where = status ? ' AND (' + FS_STATUS + ') IN (' + FS_STATUS_CODE[status].join(',') + ')' : '';
 
   const sql =
     'SELECT o.hn, o.vn, o.vstdate,' +
     " concat(pp.pname, pp.fname, ' ', pp.lname) AS ptname," +
-    ' f.depcode, k.department, fs.nhso_fee_schedule_type_name AS fs_name,' +
+    ' o.main_dep AS depcode, k.department, fs.nhso_fee_schedule_type_name AS fs_name,' +
     ' o.pttype, p.name AS pttype_name,' +
-    ' CASE WHEN f.auto_opi_guid_1 IS NULL THEN 0 ELSE 1 END AS charged' +
+    ' f.nhso_fee_schedule_type_id AS fs_id, s.data_error_desc AS prog_err,' + FS_STATUS + ' AS st' +
     FS_REG_FROM + where +
-    ' ORDER BY f.depcode, o.vstdate, o.hn LIMIT ' + limit;
+    ' ORDER BY o.main_dep, o.vstdate, o.hn LIMIT ' + limit;
 
   const rows = await db.query(sql, [from, to]);
 
   // ตัวเลขสรุปนับจากทั้งช่วงวันที่เสมอ ไม่ขึ้นกับตัวกรองสถานะ จะได้เห็นภาพรวม
-  const sum = await db.query(
-    'SELECT COUNT(*) AS total,' +
-    ' SUM(CASE WHEN f.auto_opi_guid_1 IS NULL THEN 1 ELSE 0 END) AS not_charged' +
-    FS_SUM_FROM, [from, to]);
-  const total = Number((sum[0] && sum[0].total) || 0);
-  const notCharged = Number((sum[0] && sum[0].not_charged) || 0);
+  const sumRows = await db.query(
+    'SELECT ' + FS_STATUS + ' AS st, COUNT(*) AS n' + FS_REG_FROM + ' GROUP BY 1', [from, to]);
+  const cnt = {};
+  sumRows.forEach(r => { cnt[Number(r.st)] = Number(r.n) || 0; });
+  const total = sumRows.reduce((a, r) => a + (Number(r.n) || 0), 0);
 
   return {
     ok: true,
     truncated: rows.length >= limit,
-    summary: { total: total, charged: total - notCharged, notCharged: notCharged },
+    summary: {
+      total: total, charged: cnt[1] || 0, notCharged: cnt[0] || 0, noAdp: cnt[2] || 0,
+      program: (cnt[3] || 0) + (cnt[4] || 0) + (cnt[5] || 0), programDone: cnt[3] || 0,
+      programNot: (cnt[4] || 0) + (cnt[5] || 0)
+    },
     rows: rows.map(r => ({
       hn: r.hn == null ? '' : String(r.hn),
       vn: r.vn == null ? '' : String(r.vn),
@@ -471,10 +496,18 @@ route('visit.feeSchedule', 'session', async (p) => {
       ptname: r.ptname == null ? '' : String(r.ptname),
       depcode: r.depcode == null ? '' : String(r.depcode),
       department: r.department == null ? '' : String(r.department),
+      fs_id: r.fs_id == null ? '' : String(r.fs_id),
       fs_name: r.fs_name == null ? '' : String(r.fs_name),
       pttype: r.pttype == null ? '' : String(r.pttype),
       pttype_name: r.pttype_name == null ? '' : String(r.pttype_name),
-      charged: Number(r.charged) === 1
+      st: Number(r.st),
+      charged: Number(r.st) === 1,
+      noAdp: Number(r.st) === 2,
+      program: Number(r.st) >= 3,
+      // done = HOSxP ดีดแล้ว, not = ยังไม่ดีด, wait = HOSxP ยังไม่ได้ตรวจ
+      prog: Number(r.st) === 3 ? 'done' : Number(r.st) === 4 ? 'not' : Number(r.st) === 5 ? 'wait' : '',
+      // HOSxP เก็บเหตุผลเป็นข้อความในเครื่องหมายคำพูดคั่นด้วยจุลภาค ตัดเครื่องหมายคำพูดออกให้อ่านง่าย
+      prog_err: Number(r.st) >= 4 && r.prog_err ? String(r.prog_err).replace(/"/g, '').replace(/,(?=S)/g, ', ') : ''
     }))
   };
 });
@@ -523,6 +556,9 @@ route('adp.run', 'session', async (p, ctx) => {
     from: from, to: to, officerId: officerId,
     // กด "ดีดทั้งหมดที่ค้าง" (ไม่ระบุช่วงวันที่) ให้กวาดจนหมดคิวเหมือนรอบประจำวัน
     sweep: !from && !to,
+    // กด "ดีดเฉพาะช่วงวันที่ที่เลือก" เท่านั้นที่ดีดชนิด 101-108 ที่ HOSxP ดีดเองไม่สำเร็จด้วย (เช่น ไม่พบ ADP Code WALKIN)
+    // ปุ่ม "ดีดทั้งหมดที่ค้าง" และรอบอัตโนมัติไม่แตะส่วนนี้
+    program: !!(from && to),
     trigger: 'manual'
   });
   return { ok: !summary.error, message: summary.error || '', summary: summary };
@@ -547,6 +583,308 @@ route('adp.clearLog', 'session', async () => {
   await schema.ensureTables(db);
   await db.exec('DELETE FROM ' + db.q('adp_auto_log'));
   return { ok: true, message: 'ล้างประวัติเรียบร้อย' };
+});
+
+// ---------------------------------------------------------------- เพิ่ม ADP CANCER ตามรหัสโรค
+
+route('cancer.get', 'session', async () => {
+  const st = cancer.status();
+  let wait = null;
+  try { wait = st.fromDate ? await cancer.pending(st.fromDate, '') : null; } catch (e) { /* อ่านไม่ได้ก็ไม่โชว์ */ }
+  return { ok: true, status: st, pendingAuto: wait };
+});
+
+route('cancer.save', 'session', async (p, ctx) => {
+  const officerId = String((ctx.session && ctx.session.user && ctx.session.user.officerId) || '').trim();
+  const enabled = !!p.enabled;
+  const fromDate = String(p.fromDate || '').trim();
+  if (enabled && !/^\d+$/.test(officerId)) {
+    return { ok: false, message: 'ผู้ใช้ที่เข้าสู่ระบบไม่มี officer_id จึงบันทึก officer_activity_log ไม่ได้' };
+  }
+  if (enabled && !DATE_RE.test(fromDate)) {
+    return { ok: false, message: 'กรุณาเลือกวันที่เริ่มดีดอัตโนมัติ' };
+  }
+  const cur = store.load().cancer || {};
+  const st = cancer.saveSetting({
+    enabled: enabled,
+    fromDate: DATE_RE.test(fromDate) ? fromDate : String(cur.fromDate || ''),
+    officerId: officerId || String(cur.officerId || '')
+  });
+  return {
+    ok: true,
+    message: enabled
+      ? 'เปิดการเพิ่ม ADP CANCER อัตโนมัติแล้ว ตรวจทุก ' + st.checkEveryMin + ' นาที ตั้งแต่ visit วันที่ ' + st.fromDate
+      : 'ปิดการเพิ่ม ADP CANCER อัตโนมัติแล้ว',
+    status: st
+  };
+});
+
+route('cancer.run', 'session', async (p, ctx) => {
+  const officerId = String((ctx.session && ctx.session.user && ctx.session.user.officerId) || '').trim();
+  if (!/^\d+$/.test(officerId)) {
+    return { ok: false, message: 'ผู้ใช้ที่เข้าสู่ระบบไม่มี officer_id จึงบันทึก officer_activity_log ไม่ได้' };
+  }
+  const from = String(p.from || '').trim();
+  const to = String(p.to || '').trim();
+  // กดเองต้องระบุช่วงวันที่เสมอ ย้อนหลังมีเป็นหมื่น visit
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) return { ok: false, message: 'กรุณาเลือกช่วงวันที่ให้ครบ' };
+  if (from > to) return { ok: false, message: 'วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด' };
+  const summary = await cancer.runOnce({ from: from, to: to, officerId: officerId, trigger: 'manual' });
+  return { ok: !summary.error, message: summary.error || '', summary: summary };
+});
+
+/** ทะเบียนผู้ป่วยที่ลงรหัสโรคมะเร็ง พร้อมสถานะว่ามี ADP CANCER ใน vn แล้วหรือยัง */
+route('cancer.list', 'session', async (p) => {
+  const db = await dbm.getShared();
+  const from = String(p.from || '').trim();
+  const to = String(p.to || '').trim();
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) return { ok: false, message: 'กรุณาเลือกช่วงวันที่ให้ครบ' };
+  if (from > to) return { ok: false, message: 'วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด' };
+  const status = (p.status === 'Y' || p.status === 'N') ? p.status : '';
+  const limit = 3000;
+
+  const base =
+    ' FROM ovst o' +
+    ' LEFT OUTER JOIN patient pp ON pp.hn = o.hn' +
+    ' LEFT OUTER JOIN kskdepartment k ON k.depcode = o.main_dep' +
+    ' LEFT OUTER JOIN pttype p ON p.pttype = o.pttype' +
+    ' WHERE o.vstdate BETWEEN ? AND ? AND ' + cancer.HAS_DIAG;
+  const where = status === 'Y' ? ' AND ' + cancer.HAS_CA : status === 'N' ? ' AND NOT ' + cancer.HAS_CA : '';
+
+  const rows = await db.query(
+    'SELECT o.hn, o.vn, o.vstdate, concat(pp.pname, pp.fname, \' \', pp.lname) AS ptname,' +
+    ' o.main_dep AS depcode, k.department, o.pttype, p.name AS pttype_name,' +
+    " (SELECT string_agg(DISTINCT d.icd10, ', ' ORDER BY d.icd10) FROM ovstdiag d WHERE d.vn = o.vn AND " + cancer.DIAG + ') AS icd10,' +
+    ' CASE WHEN ' + cancer.HAS_CA + ' THEN 1 ELSE 0 END AS has_ca,' +
+    // ใครเป็นคนเพิ่ม: ระบบนี้ (ADD_ca), ตัวดีด fee_schedule (ADD_fs) หรือคีย์มือ/HOSxP
+    ' (SELECT x.sp_use FROM opitemrece x JOIN nondrugitems nx ON nx.icode = x.icode' +
+    "   WHERE x.vn = o.vn AND nx.nhso_adp_code = 'CANCER' ORDER BY x.hos_guid LIMIT 1) AS ca_src" +
+    base + where + ' ORDER BY o.vstdate, o.main_dep, o.hn LIMIT ' + limit, [from, to]);
+
+  const sum = await db.query(
+    'SELECT COUNT(*) AS total, SUM(CASE WHEN ' + cancer.HAS_CA + ' THEN 1 ELSE 0 END) AS has_ca' + base, [from, to]);
+  const total = Number((sum[0] && sum[0].total) || 0);
+  const has = Number((sum[0] && sum[0].has_ca) || 0);
+
+  const str = v => (v == null ? '' : String(v));
+  return {
+    ok: true,
+    truncated: rows.length >= limit,
+    summary: { total: total, has: has, missing: total - has },
+    rows: rows.map(r => ({
+      hn: str(r.hn), vn: str(r.vn), vstdate: ymd(r.vstdate), ptname: str(r.ptname),
+      depcode: str(r.depcode), department: str(r.department),
+      pttype: str(r.pttype), pttype_name: str(r.pttype_name), icd10: str(r.icd10),
+      has: Number(r.has_ca) === 1,
+      src: r.ca_src == null ? '' : String(r.ca_src)
+    }))
+  };
+});
+
+// ---------------------------------------------------------------- เพิ่ม ADP ทันตกรรมหญิงตั้งครรภ์ (30008 + 30009)
+
+route('dent.get', 'session', async () => {
+  const st = dentpreg.status();
+  let wait = null;
+  try { wait = st.fromDate ? await dentpreg.pending(st.fromDate, '') : null; } catch (e) { /* อ่านไม่ได้ก็ไม่โชว์ */ }
+  return { ok: true, status: st, pendingAuto: wait };
+});
+
+route('dent.save', 'session', async (p, ctx) => {
+  const officerId = String((ctx.session && ctx.session.user && ctx.session.user.officerId) || '').trim();
+  const enabled = !!p.enabled;
+  const fromDate = String(p.fromDate || '').trim();
+  if (enabled && !/^\d+$/.test(officerId)) {
+    return { ok: false, message: 'ผู้ใช้ที่เข้าสู่ระบบไม่มี officer_id จึงบันทึก officer_activity_log ไม่ได้' };
+  }
+  if (enabled && !DATE_RE.test(fromDate)) return { ok: false, message: 'กรุณาเลือกวันที่เริ่มดีดอัตโนมัติ' };
+  const cur = store.load().dentpreg || {};
+  const st = dentpreg.saveSetting({
+    enabled: enabled,
+    fromDate: DATE_RE.test(fromDate) ? fromDate : String(cur.fromDate || ''),
+    officerId: officerId || String(cur.officerId || '')
+  });
+  return {
+    ok: true,
+    message: enabled
+      ? 'เปิดการเพิ่ม ADP ทันตกรรมหญิงตั้งครรภ์อัตโนมัติแล้ว ตรวจทุก ' + st.checkEveryMin + ' นาที ตั้งแต่ visit วันที่ ' + st.fromDate
+      : 'ปิดการเพิ่ม ADP ทันตกรรมหญิงตั้งครรภ์อัตโนมัติแล้ว',
+    status: st
+  };
+});
+
+route('dent.run', 'session', async (p, ctx) => {
+  const officerId = String((ctx.session && ctx.session.user && ctx.session.user.officerId) || '').trim();
+  if (!/^\d+$/.test(officerId)) {
+    return { ok: false, message: 'ผู้ใช้ที่เข้าสู่ระบบไม่มี officer_id จึงบันทึก officer_activity_log ไม่ได้' };
+  }
+  const from = String(p.from || '').trim();
+  const to = String(p.to || '').trim();
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) return { ok: false, message: 'กรุณาเลือกช่วงวันที่ให้ครบ' };
+  if (from > to) return { ok: false, message: 'วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด' };
+  const summary = await dentpreg.runOnce({ from: from, to: to, officerId: officerId, trigger: 'manual' });
+  return { ok: !summary.error, message: summary.error || '', summary: summary };
+});
+
+/** ทะเบียน visit ที่มี ADP 30008 หรือ 30009 พร้อมสถานะครบคู่หรือขาดตัวไหน */
+route('dent.list', 'session', async (p) => {
+  const db = await dbm.getShared();
+  const from = String(p.from || '').trim();
+  const to = String(p.to || '').trim();
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) return { ok: false, message: 'กรุณาเลือกช่วงวันที่ให้ครบ' };
+  if (from > to) return { ok: false, message: 'วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด' };
+  const limit = 3000;
+  const h8 = dentpreg.has('30008');
+  const h9 = dentpreg.has('30009');
+  // Y = ครบ 2 ตัว, N = ขาดและเข้าเงื่อนไข (จะถูกเพิ่ม), X = ขาดแต่ไม่เข้าเงื่อนไขสิทธิ/สัญชาติ
+  const ST = 'CASE WHEN ' + dentpreg.HAS_BOTH + " THEN 'Y' WHEN " + dentpreg.ELIG + " THEN 'N' ELSE 'X' END";
+  const status = ['Y', 'N', 'X'].indexOf(p.status) >= 0 ? p.status : '';
+
+  const base =
+    ' FROM ovst o' +
+    ' LEFT OUTER JOIN patient pp ON pp.hn = o.hn' +
+    ' LEFT OUTER JOIN kskdepartment k ON k.depcode = o.main_dep' +
+    ' LEFT OUTER JOIN pttype p ON p.pttype = o.pttype' +
+    ' WHERE o.vstdate BETWEEN ? AND ? AND ' + dentpreg.HAS_ANY;
+  const where = status ? ' AND (' + ST + ") = '" + status + "'" : '';
+
+  const rows = await db.query(
+    "SELECT o.hn, o.vn, o.vstdate, concat(pp.pname, pp.fname, ' ', pp.lname) AS ptname," +
+    ' o.main_dep AS depcode, k.department, o.pttype, p.name AS pttype_name, p.hipdata_code,' +
+    ' TRIM(pp.citizenship) AS citizenship,' +
+    ' CASE WHEN ' + h8 + ' THEN 1 ELSE 0 END AS h8, CASE WHEN ' + h9 + ' THEN 1 ELSE 0 END AS h9,' +
+    ' CASE WHEN ' + dentpreg.RIGHT_OK + ' THEN 1 ELSE 0 END AS right_ok,' +
+    ' CASE WHEN ' + dentpreg.THAI_OK + ' THEN 1 ELSE 0 END AS thai_ok,' +
+    ' ' + ST + ' AS st' +
+    base + where + ' ORDER BY o.vstdate, o.main_dep, o.hn LIMIT ' + limit, [from, to]);
+
+  const sumRows = await db.query('SELECT ' + ST + ' AS st, COUNT(*) AS n' + base + ' GROUP BY 1', [from, to]);
+  const cnt = { Y: 0, N: 0, X: 0 };
+  sumRows.forEach(r => { cnt[String(r.st)] = Number(r.n) || 0; });
+
+  const str = v => (v == null ? '' : String(v));
+  return {
+    ok: true,
+    truncated: rows.length >= limit,
+    summary: { total: cnt.Y + cnt.N + cnt.X, both: cnt.Y, missing: cnt.N, notEligible: cnt.X },
+    rows: rows.map(r => ({
+      hn: str(r.hn), vn: str(r.vn), vstdate: ymd(r.vstdate), ptname: str(r.ptname),
+      depcode: str(r.depcode), department: str(r.department),
+      pttype: str(r.pttype), pttype_name: str(r.pttype_name), hipdata: str(r.hipdata_code),
+      citizenship: str(r.citizenship),
+      h8: Number(r.h8) === 1, h9: Number(r.h9) === 1,
+      rightOk: Number(r.right_ok) === 1, thaiOk: Number(r.thai_ok) === 1,
+      st: str(r.st)
+    }))
+  };
+});
+
+// ---------------------------------------------------------------- เพิ่ม ADP Palliative (55911)
+
+route('pal.get', 'session', async () => {
+  const st = palliative.status();
+  let wait = null;
+  try { wait = st.fromDate ? await palliative.pending(st.fromDate, '') : null; } catch (e) { /* อ่านไม่ได้ก็ไม่โชว์ */ }
+  return { ok: true, status: st, pendingAuto: wait };
+});
+
+route('pal.save', 'session', async (p, ctx) => {
+  const officerId = String((ctx.session && ctx.session.user && ctx.session.user.officerId) || '').trim();
+  const enabled = !!p.enabled;
+  const fromDate = String(p.fromDate || '').trim();
+  if (enabled && !/^\d+$/.test(officerId)) {
+    return { ok: false, message: 'ผู้ใช้ที่เข้าสู่ระบบไม่มี officer_id จึงบันทึก officer_activity_log ไม่ได้' };
+  }
+  if (enabled && !DATE_RE.test(fromDate)) return { ok: false, message: 'กรุณาเลือกวันที่เริ่มดีดอัตโนมัติ' };
+  const cur = store.load().palliative || {};
+  const st = palliative.saveSetting({
+    enabled: enabled,
+    fromDate: DATE_RE.test(fromDate) ? fromDate : String(cur.fromDate || ''),
+    officerId: officerId || String(cur.officerId || '')
+  });
+  return {
+    ok: true,
+    message: enabled
+      ? 'เปิดการเพิ่ม ADP Palliative อัตโนมัติแล้ว ตรวจทุก ' + st.checkEveryMin + ' นาที ตั้งแต่ visit วันที่ ' + st.fromDate
+      : 'ปิดการเพิ่ม ADP Palliative อัตโนมัติแล้ว',
+    status: st
+  };
+});
+
+route('pal.run', 'session', async (p, ctx) => {
+  const officerId = String((ctx.session && ctx.session.user && ctx.session.user.officerId) || '').trim();
+  if (!/^\d+$/.test(officerId)) {
+    return { ok: false, message: 'ผู้ใช้ที่เข้าสู่ระบบไม่มี officer_id จึงบันทึก officer_activity_log ไม่ได้' };
+  }
+  const from = String(p.from || '').trim();
+  const to = String(p.to || '').trim();
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) return { ok: false, message: 'กรุณาเลือกช่วงวันที่ให้ครบ' };
+  if (from > to) return { ok: false, message: 'วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด' };
+  const summary = await palliative.runOnce({ from: from, to: to, officerId: officerId, trigger: 'manual' });
+  return { ok: !summary.error, message: summary.error || '', summary: summary };
+});
+
+/** ทะเบียน visit ที่มี Z515 และ Z718 ทั้งคู่ พร้อมสถานะ Cons01 / สิทธิ และ 55911 */
+route('pal.list', 'session', async (p) => {
+  const db = await dbm.getShared();
+  const from = String(p.from || '').trim();
+  const to = String(p.to || '').trim();
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) return { ok: false, message: 'กรุณาเลือกช่วงวันที่ให้ครบ' };
+  if (from > to) return { ok: false, message: 'วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด' };
+  const limit = 3000;
+  // Y = มี Cons01 และ 55911 ครบแล้ว, N = ขาดตัวใดตัวหนึ่งหรือทั้งคู่ (จะเพิ่ม)
+  // G = ขาดแต่เป็นสิทธิกลุ่มข้าราชการ (ไม่เพิ่ม)
+  const ST = 'CASE WHEN ' + palliative.HAS_BOTH + " THEN 'Y'" +
+    ' WHEN ' + palliative.COND_ADD + " THEN 'N' ELSE 'G' END";
+  const status = ['Y', 'N', 'G'].indexOf(p.status) >= 0 ? p.status : '';
+
+  const base =
+    ' FROM ovst o' +
+    ' LEFT OUTER JOIN patient pp ON pp.hn = o.hn' +
+    ' LEFT OUTER JOIN kskdepartment k ON k.depcode = o.main_dep' +
+    ' LEFT OUTER JOIN pttype p ON p.pttype = o.pttype' +
+    ' WHERE o.vstdate BETWEEN ? AND ? AND ' + palliative.RELATED + ' AND NOT ' + palliative.IS_GOV;
+  const where = status ? ' AND (' + ST + ") = '" + status + "'" : '';
+  const flag = sql => 'CASE WHEN ' + sql + ' THEN 1 ELSE 0 END';
+
+  const rows = await db.query(
+    "SELECT o.hn, o.vn, o.vstdate, concat(pp.pname, pp.fname, ' ', pp.lname) AS ptname," +
+    ' o.main_dep AS depcode, k.department, o.pttype, p.name AS pttype_name, p.hipdata_code,' +
+    ' ' + flag(palliative.IS_GOV) + ' AS gov,' +
+    ' ' + flag(palliative.HAS_Z515) + ' AS z515, ' + flag(palliative.HAS_Z718) + ' AS z718,' +
+    ' ' + flag(palliative.HAS_CONS) + ' AS cons, ' + flag(palliative.HAS_TARGET) + ' AS t55911,' +
+    ' ' + ST + ' AS st' +
+    base + where + ' ORDER BY o.vstdate, o.main_dep, o.hn LIMIT ' + limit, [from, to]);
+
+  const sumRows = await db.query('SELECT ' + ST + ' AS st, COUNT(*) AS n' + base + ' GROUP BY 1', [from, to]);
+  const cnt = { Y: 0, N: 0, G: 0 };
+  sumRows.forEach(r => { cnt[String(r.st)] = Number(r.n) || 0; });
+  // แยกจำนวนที่รอเพิ่มตามตัวที่ขาด
+  const lack = await db.query(
+    'SELECT SUM(CASE WHEN NOT ' + palliative.HAS_CONS + ' AND NOT ' + palliative.HAS_TARGET + ' THEN 1 ELSE 0 END) AS both_,' +
+    ' SUM(CASE WHEN NOT ' + palliative.HAS_CONS + ' AND ' + palliative.HAS_TARGET + ' THEN 1 ELSE 0 END) AS cons_,' +
+    ' SUM(CASE WHEN ' + palliative.HAS_CONS + ' AND NOT ' + palliative.HAS_TARGET + ' THEN 1 ELSE 0 END) AS t_' +
+    base + ' AND ' + palliative.COND_ADD, [from, to]);
+  const lk = lack[0] || {};
+
+  const str = v => (v == null ? '' : String(v));
+  return {
+    ok: true,
+    truncated: rows.length >= limit,
+    summary: {
+      total: cnt.Y + cnt.N + cnt.G, done: cnt.Y, missing: cnt.N, gov: cnt.G,
+      lackBoth: Number(lk.both_) || 0, lackCons: Number(lk.cons_) || 0, lack55911: Number(lk.t_) || 0
+    },
+    rows: rows.map(r => ({
+      hn: str(r.hn), vn: str(r.vn), vstdate: ymd(r.vstdate), ptname: str(r.ptname),
+      depcode: str(r.depcode), department: str(r.department),
+      pttype: str(r.pttype), pttype_name: str(r.pttype_name),
+      z515: Number(r.z515) === 1, z718: Number(r.z718) === 1,
+      cons: Number(r.cons) === 1, t55911: Number(r.t55911) === 1,
+      hipdata: str(r.hipdata_code), gov: Number(r.gov) === 1,
+      st: str(r.st)
+    }))
+  };
 });
 
 module.exports = { ROUTES };

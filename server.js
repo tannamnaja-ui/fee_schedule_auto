@@ -9,6 +9,9 @@ const store = require('./src/store');
 const auth = require('./src/auth');
 const engine = require('./src/engine');
 const adp = require('./src/adp');
+const cancer = require('./src/cancer');
+const dentpreg = require('./src/dentpreg');
+const palliative = require('./src/palliative');
 const { ROUTES } = require('./src/handlers');
 
 const PORT = Number(process.env.PORT) || 3005;
@@ -121,9 +124,13 @@ app.get('/app/fee-schedule', (req, res) => sendPage(res, 'fee-schedule.html'));
 app.get('/app/ksk_fee_schedule', (req, res) => sendPage(res, 'ksk-fee-schedule.html'));
 app.get('/app/auto-charge', (req, res) => sendPage(res, 'auto-charge.html'));
 app.get('/app/adp-log', (req, res) => sendPage(res, 'adp-log.html'));
+app.get('/app/cancer-adp', (req, res) => sendPage(res, 'cancer-adp.html'));
+app.get('/app/dent-preg', (req, res) => sendPage(res, 'dent-preg.html'));
+app.get('/app/palliative', (req, res) => sendPage(res, 'palliative.html'));
 
 app.use('/css', express.static(path.join(PUBLIC_DIR, 'css'), { maxAge: 0 }));
 app.use('/js', express.static(path.join(PUBLIC_DIR, 'js'), { maxAge: 0 }));
+app.use('/img', express.static(path.join(PUBLIC_DIR, 'img'), { maxAge: '1d' }));
 
 // ---------------------------------------------------------------- ประตูเดียวของ API
 // ทุกคำขอต้องผ่านช่องสัญญาณที่เข้ารหัส และต้องแนบ token ของสถานพยาบาล
@@ -228,5 +235,20 @@ app.listen(PORT, () => {
   const ast = adp.status();
   console.log('  ตัวดีดค่าใช้จ่าย ADP  ' + (ast.enabled
     ? 'ตรวจทุก ' + ast.checkEveryMin + ' นาที · ไม่จำกัดช่วงวัน'
+    : 'ปิดอยู่'));
+  cancer.start();
+  const cst = cancer.status();
+  console.log('  ADP CANCER ตามรหัสโรค  ' + (cst.enabled
+    ? 'ตรวจทุก ' + cst.checkEveryMin + ' นาที · ตั้งแต่ visit วันที่ ' + cst.fromDate
+    : 'ปิดอยู่'));
+  dentpreg.start();
+  const dst = dentpreg.status();
+  console.log('  ADP ทันตกรรมหญิงตั้งครรภ์  ' + (dst.enabled
+    ? 'ตรวจทุก ' + dst.checkEveryMin + ' นาที · ตั้งแต่ visit วันที่ ' + dst.fromDate
+    : 'ปิดอยู่'));
+  palliative.start();
+  const pst = palliative.status();
+  console.log('  ADP Palliative  ' + (pst.enabled
+    ? 'ตรวจทุก ' + pst.checkEveryMin + ' นาที · ตั้งแต่ visit วันที่ ' + pst.fromDate
     : 'ปิดอยู่'));
 });

@@ -11,6 +11,33 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
 
+  // สถานะการ์ด ADP Palliative
+  API.guarded('pal.get', {}).then(function (r) {
+    var st = r.status || {};
+    var el = $('#pcStat');
+    if (!st.enabled) { el.className = 'badge off'; el.textContent = 'อัตโนมัติปิดอยู่ · กดเพิ่มเองได้'; return; }
+    el.className = r.pendingAuto ? 'badge warn' : 'badge on';
+    el.textContent = 'อัตโนมัติทุก ' + st.checkEveryMin + ' นาที' + (r.pendingAuto ? ' · รอเพิ่ม ' + r.pendingAuto + ' vn' : '');
+  }).catch(function () { $('#pcStat').textContent = 'อ่านสถานะไม่ได้'; });
+
+  // สถานะการ์ด ADP ทันตกรรมหญิงตั้งครรภ์
+  API.guarded('dent.get', {}).then(function (r) {
+    var st = r.status || {};
+    var el = $('#dpStat');
+    if (!st.enabled) { el.className = 'badge off'; el.textContent = 'อัตโนมัติปิดอยู่ · กดเพิ่มเองได้'; return; }
+    el.className = r.pendingAuto ? 'badge warn' : 'badge on';
+    el.textContent = 'อัตโนมัติทุก ' + st.checkEveryMin + ' นาที' + (r.pendingAuto ? ' · รอเพิ่ม ' + r.pendingAuto + ' vn' : '');
+  }).catch(function () { $('#dpStat').textContent = 'อ่านสถานะไม่ได้'; });
+
+  // สถานะการ์ด ADP CANCER
+  API.guarded('cancer.get', {}).then(function (r) {
+    var st = r.status || {};
+    var el = $('#caStat');
+    if (!st.enabled) { el.className = 'badge off'; el.textContent = 'อัตโนมัติปิดอยู่ · กดเพิ่มเองได้'; return; }
+    el.className = r.pendingAuto ? 'badge warn' : 'badge on';
+    el.textContent = 'อัตโนมัติทุก ' + st.checkEveryMin + ' นาที' + (r.pendingAuto ? ' · รอเพิ่ม ' + r.pendingAuto + ' vn' : '');
+  }).catch(function () { $('#caStat').textContent = 'อ่านสถานะไม่ได้'; });
+
   // แสดงสรุปสั้น ๆ บนการ์ดแต่ละใบ เพื่อให้เห็นสถานะโดยไม่ต้องกดเข้าไปดู
   (async function () {
     try {
@@ -42,7 +69,7 @@
       var s = r.summary || {};
       if (!s.total) { el.className = 'badge off'; el.textContent = 'วันนี้ยังไม่มีผู้ได้รับ fee_schedule'; return; }
       el.className = s.notCharged ? 'badge warn' : 'badge on';
-      el.textContent = 'วันนี้ ' + s.total + ' ราย · ยังไม่มีค่าใช้จ่าย ' + (s.notCharged || 0);
+      el.textContent = 'วันนี้ ' + s.total + ' ราย · รอดีด ' + (s.notCharged || 0);
     }).catch(function () { $('#regStat').textContent = 'อ่านข้อมูลไม่ได้'; });
   })();
 })();

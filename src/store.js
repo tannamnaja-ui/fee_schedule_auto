@@ -12,12 +12,19 @@ const DEFAULTS = {
   token: '',
   engine: { enabled: false, intervalSec: 60, dryRun: true, source: {} },
   // ตัวดีดค่าใช้จ่าย ADP ตาม fee_schedule ของ visit
-  // เปิดไว้แล้วระบบตรวจให้ทุก 10 นาที (รอบตรวจคงที่ ไม่ให้ตั้งค่า)
+  // เปิดไว้แล้วระบบตรวจให้ทุก 3 นาที (รอบตรวจคงที่ ไม่ให้ตั้งค่า)
   // ไม่จำกัดช่วงวัน ยึดตามเงื่อนไขของคิวรี่อย่างเดียว
   adp: {
     enabled: false,
     officerId: '', maxVnPerRun: 500, lastSummary: null
   },
+  // เพิ่ม ADP CANCER ตามรหัสโรค (C00-C979, D45, D471-D473) ตรวจทุก 1 นาที
+  // รอบอัตโนมัติดูเฉพาะ visit ตั้งแต่ fromDate เป็นต้นไป
+  cancer: { enabled: false, officerId: '', fromDate: '', lastSummary: null },
+  // เพิ่ม ADP ทันตกรรมหญิงตั้งครรภ์ 30008 + 30009 ให้ครบคู่ (เฉพาะ UCS/WEL คนไทย) ตรวจทุก 1 นาที
+  dentpreg: { enabled: false, officerId: '', fromDate: '', lastSummary: null },
+  // เติม ADP Cons01 / 55911 ที่ขาด เมื่อ vn มี Z515 + Z718 (Palliative) ตรวจทุก 1 นาที
+  palliative: { enabled: false, officerId: '', fromDate: '', lastSummary: null },
   // ผูกชื่อตาราง/คอลัมน์เอง เผื่อ HOSxP แต่ละเวอร์ชันตั้งชื่อไม่เหมือนกัน
   mapping: {
     fee:  { table: '', idCol: '', nameCol: '' },

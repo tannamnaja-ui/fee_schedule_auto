@@ -3,6 +3,8 @@
   var $ = UI.$;
   var msg = $('#msg');
   var connState = $('#connState');
+  var connDot = $('#connDot');
+  function dot(cls) { if (connDot) connDot.className = 'dot' + (cls ? ' ' + cls : ''); }
 
   // เข้ามาแล้วยังมี session อยู่ ให้พาไปหน้าหลักเลย
   if (API.sid() && API.user()) {
@@ -15,17 +17,26 @@
     if (!r.configured) {
       UI.alertBox(msg, 'warn', 'ยังไม่ได้ตั้งค่าการเชื่อมต่อฐานข้อมูล กรุณากดปุ่ม "ตั้งค่าการเชื่อมต่อ" ก่อนเข้าใช้งาน');
       connState.textContent = 'สถานะ: ยังไม่ได้ตั้งค่าฐานข้อมูล';
+      dot('warn');
       return;
     }
     if (!r.hasToken) {
       UI.alertBox(msg, 'warn', 'ยังไม่ได้สร้าง token ของสถานพยาบาล กรุณาไปที่หน้าตั้งค่าการเชื่อมต่อเพื่อสร้าง token');
       connState.textContent = 'สถานะ: ยังไม่ได้สร้าง token';
+      dot('warn');
       return;
     }
     connState.textContent = 'สถานะ: เชื่อมต่อกับฐานข้อมูลที่ตั้งค่าไว้แล้ว' +
       (r.hospitalCode ? ' · รหัสสถานพยาบาล ' + r.hospitalCode : '');
+    dot('ok');
+    // แสดงชื่อสถานพยาบาลใต้ชื่อโปรแกรมฝั่งรูป ถ้าตั้งค่าไว้
+    var hosp = $('#hospLine');
+    if (hosp && (r.hospitalName || r.hospitalCode)) {
+      hosp.textContent = [r.hospitalName, r.hospitalCode ? 'รหัส ' + r.hospitalCode : ''].filter(Boolean).join(' · ');
+    }
   }).catch(function (e) {
     connState.textContent = 'สถานะ: ' + e.message;
+    dot('warn');
   });
 
   $('#loginForm').addEventListener('submit', async function (ev) {

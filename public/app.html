@@ -37,6 +37,7 @@
         <p>กำหนดว่า fee_schedule รายการใดใช้กับห้องตรวจใด และเลือกแหล่งข้อมูลที่ระบบจะไปอ่าน</p>
         <div class="m-foot">
           <span class="badge tint" id="bindStat">กำลังโหลด…</span>
+          <button type="button" class="about-btn" data-about="ksk">ℹ️ เงื่อนไข</button>
           <span class="m-go">เปิด <span>→</span></span>
         </div>
       </a>
@@ -47,6 +48,40 @@
         <p>ดูผู้ป่วยที่ visit มีการเลือก fee_schedule เลือกช่วงวันที่และกรองสถานะการดีดค่าใช้จ่าย ADP ได้</p>
         <div class="m-foot">
           <span class="badge tint" id="regStat">กำลังโหลด…</span>
+          <button type="button" class="about-btn" data-about="adp">ℹ️ เงื่อนไข</button>
+          <span class="m-go">เปิด <span>→</span></span>
+        </div>
+      </a>
+
+      <a class="menu-card fade-in" href="/app/cancer-adp">
+        <div class="m-icon">🎗️</div>
+        <h2>เพิ่ม ADP CANCER ตามรหัสโรค</h2>
+        <p>ผู้ป่วยที่ลงรหัสโรค C00–C979, D45, D471–D473 แต่ vn ยังไม่มี ADP CANCER จะถูกเพิ่มให้ ตั้งเป็นอัตโนมัติทุก 1 นาที หรือกดเพิ่มเองตามช่วงวันที่ก็ได้</p>
+        <div class="m-foot">
+          <span class="badge tint" id="caStat">กำลังโหลด…</span>
+          <button type="button" class="about-btn" data-about="cancer">ℹ️ เงื่อนไข</button>
+          <span class="m-go">เปิด <span>→</span></span>
+        </div>
+      </a>
+
+      <a class="menu-card fade-in" href="/app/dent-preg">
+        <div class="m-icon">🦷</div>
+        <h2>เพิ่ม ADP ทันตกรรมหญิงตั้งครรภ์</h2>
+        <p>ADP 30008 ตรวจสุขภาพช่องปาก และ 30009 ขัดทำความสะอาดฟัน ต้องมีคู่กัน ถ้ามีตัวเดียวจะเพิ่มตัวที่ขาดให้ เฉพาะสิทธิ UCS/WEL คนไทย</p>
+        <div class="m-foot">
+          <span class="badge tint" id="dpStat">กำลังโหลด…</span>
+          <button type="button" class="about-btn" data-about="dent">ℹ️ เงื่อนไข</button>
+          <span class="m-go">เปิด <span>→</span></span>
+        </div>
+      </a>
+
+      <a class="menu-card fade-in" href="/app/palliative">
+        <div class="m-icon">🕊️</div>
+        <h2>เพิ่ม ADP Palliative</h2>
+        <p>vn ที่มีรหัสโรค Z515 และ Z718 ต้องมี ADP Cons01 และ 55911 ครบ ขาดตัวไหนเพิ่มตัวนั้น ขาดทั้งคู่เพิ่มทั้งคู่ (ไม่รวมสิทธิกลุ่มข้าราชการ)</p>
+        <div class="m-foot">
+          <span class="badge tint" id="pcStat">กำลังโหลด…</span>
+          <button type="button" class="about-btn" data-about="pal">ℹ️ เงื่อนไข</button>
           <span class="m-go">เปิด <span>→</span></span>
         </div>
       </a>
@@ -54,12 +89,14 @@
     </div>
   </div>
 
+  <!-- ---------------------------------------------- เงื่อนไขของแต่ละกล่อง (แสดงในป๊อปอัป) -->
   <div class="footnote">ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ · พอร์ต 3005</div>
 </div>
 
 <script src="/js/fsx.js"></script>
 <script src="/js/api.js"></script>
 <script src="/js/shell.js"></script>
+<script src="/js/about.js"></script>
 <script src="/js/menu.js"></script>
 </body>
 </html>

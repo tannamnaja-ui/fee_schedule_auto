@@ -2,7 +2,7 @@
 /**
  * ตัวดีดค่าใช้จ่าย ADP อัตโนมัติ
  *
- * แนวคิด: เปิดสวิตช์ไว้ครั้งเดียว ระบบจะตรวจให้ทุก 10 นาที เจอที่ยังไม่ได้ดีดเมื่อไหร่ก็ดีดทันที
+ * แนวคิด: เปิดสวิตช์ไว้ครั้งเดียว ระบบจะตรวจให้ทุก 3 นาที เจอที่ยังไม่ได้ดีดเมื่อไหร่ก็ดีดทันที
  *   - ไม่จำกัดวันที่ ยึดตามเงื่อนไขของคิวรี่อย่างเดียว คือทุกแถวที่ auto_opi_guid_1 ยังว่าง
  *     รวมถึง visit ของวันปัจจุบันด้วย
  *   - แต่ละรอบจะกวาดทุก vn ที่ยังไม่มีค่าใช้จ่าย ไม่จำกัดว่าเก่าแค่ไหน
@@ -11,6 +11,7 @@
  * ทำงาน 2 ขั้นตอนต่อ 1 แถวของ ovst_fee_schedule ภายใน transaction เดียว
  * (1 visit เลือก fee_schedule ได้หลายชนิด จึงคิดเป็นแถวไม่ใช่ vn มิฉะนั้น guid จะไปทับชนิดที่ไม่ได้ดีด)
  *   1. INSERT opitemrece ตามรายการ nondrugitems ที่ผูกกับ adp_code ของ fee_schedule นั้น
+ *      นับเฉพาะรายการที่ยังเปิดใช้งาน (nondrugitems.istatus = 'Y') รายการที่ถูกปิดจะไม่ถูกดีด
  *      แล้วนำ hos_guid ที่ได้ไปเขียนกลับที่ ovst_fee_schedule.auto_opi_guid_1 / auto_opi_guid_2
  *   2. INSERT officer_activity_log ให้ตรงกับแถว opitemrece ที่เพิ่งเพิ่ม
  *
@@ -29,11 +30,39 @@ const SRC =
   ' JOIN nhso_fee_schedule_type fs ON fs.nhso_fee_schedule_type_id = f.nhso_fee_schedule_type_id' +
   ' JOIN nondrugitems n ON n.nhso_adp_code = fs.adp_code' +
   ' LEFT OUTER JOIN pttype p ON p.pttype = o.pttype' +
-  ' WHERE f.auto_opi_guid_1 IS NULL AND n.icode IS NOT NULL';
+  " WHERE f.auto_opi_guid_1 IS NULL AND n.icode IS NOT NULL AND n.istatus = 'Y'";
+
+/**
+ * แหล่งที่ 2 ใช้เฉพาะตอนกด "ดีดเฉพาะช่วงวันที่ที่เลือก" เท่านั้น รอบอัตโนมัติไม่แตะ
+ * ชนิด 101-108 (ยกเว้น 104) ปกติ HOSxP ดีดเอง แต่ถ้า HOSxP ตรวจแล้วไม่ผ่าน (ovst_fee_schedule_summary.data_ok = 'N')
+ * เพราะ "ไม่พบรหัสค่าบริการ ... ADP Code X" ให้ดีด nondrugitems ที่ nhso_adp_code = X ให้แทน
+ * รหัส X ส่งเป็นพารามิเตอร์ชุดแรก (อยู่ใน JOIN จึงต้องมาก่อนพารามิเตอร์ของ WHERE)
+ */
+function progSrc(codes) {
+  return {
+    sql:
+      ' FROM ovst o' +
+      ' JOIN ovst_fee_schedule f ON f.vn = o.vn' +
+      ' JOIN nondrugitems n ON n.nhso_adp_code IN (' + codes.map(() => '?').join(',') + ')' +
+      ' LEFT OUTER JOIN pttype p ON p.pttype = o.pttype' +
+      " WHERE f.auto_opi_guid_1 IS NULL AND n.icode IS NOT NULL AND n.istatus = 'Y'",
+    params: codes.slice()
+  };
+}
+const PROG_TYPES = 'f.nhso_fee_schedule_type_id BETWEEN 101 AND 108 AND f.nhso_fee_schedule_type_id <> 104';
+
+/** ดึงรหัส ADP ที่ HOSxP แจ้งว่าไม่พบ เช่น "ไม่พบรหัสค่าบริการ ประเภท ADP Type 5 ,ADP Code WALKIN" */
+function missingCodes(desc) {
+  const out = [];
+  const re = /ไม่พบรหัสค่าบริการ[^"]*?ADP Code\s*([A-Za-z0-9_-]+)/g;
+  let m;
+  while ((m = re.exec(String(desc || '')))) if (out.indexOf(m[1]) < 0) out.push(m[1]);
+  return out;
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const CHECK_MIN = 10;                      // รอบตรวจสอบ คงที่ 10 นาที ไม่ให้ตั้งค่า
+const CHECK_MIN = 3;                       // รอบตรวจสอบ คงที่ 3 นาที ไม่ให้ตั้งค่า
 const CHECK_MS = CHECK_MIN * 60 * 1000;
 const MAX_BATCH = 200;                     // เพดานจำนวนชุดต่อรอบกวาด กันวนไม่รู้จบถ้าฐานมีปัญหา
 
@@ -101,11 +130,14 @@ async function writeLog(db, rec) {
 }
 
 /** ดีดค่าใช้จ่ายของ fee_schedule หนึ่งแถว ทั้งหมดอยู่ใน transaction เดียว */
-async function chargeOne(db, fsid, vn, officerId, summary) {
+async function chargeOne(db, fsid, vn, officerId, summary, src) {
+  const from = src || { sql: SRC, params: [] };
   const out = await db.tx(async (t) => {
+    // กันชนกับตัวเพิ่ม ADP CANCER ตามรหัสโรค (cancer.js) ที่อาจเพิ่มรายการให้ vn เดียวกันพร้อมกัน
+    await t.query('SELECT pg_advisory_xact_lock(hashtext(?))', ['opi:' + vn]);
     // ---- รายการที่ fee_schedule แถวนี้ต้องดีด (icode ไม่ซ้ำกัน เพราะ nondrugitems.icode เป็นค่าเดี่ยว)
     const targets = await t.query(
-      'SELECT DISTINCT n.icode' + SRC + ' AND f.ovst_fee_schedule_id = ? ORDER BY 1', [fsid]);
+      'SELECT DISTINCT n.icode' + from.sql + ' AND f.ovst_fee_schedule_id = ? ORDER BY 1', from.params.concat([fsid]));
     if (!targets.length) return { skipped: true };
     const icodes = targets.map(r => String(r.icode));
 
@@ -118,10 +150,10 @@ async function chargeOne(db, fsid, vn, officerId, summary) {
       " SELECT '{' || UPPER(gen_random_uuid()::TEXT) || '}', o.vn, o.hn, n.icode, 1, n.price," +
       ' o.vstdate, o.vsttime, f.doctor_code, o.vstdate, LOCALTIME(0), f.depcode, o.pttype,' +
       " n.income, f.doctor_code, p.paidst, LOCALTIMESTAMP(0), n.price, 'ADD_fs', substr(n.name, 1, 30)" +
-      SRC + ' AND f.ovst_fee_schedule_id = ?' +
+      from.sql + ' AND f.ovst_fee_schedule_id = ?' +
       ' AND NOT EXISTS (SELECT 1 FROM opitemrece x WHERE x.vn = o.vn AND x.icode = n.icode)' +
       ' RETURNING hos_guid, vn, hn, icode, unitprice',
-      [fsid]);
+      from.params.concat([fsid]));
 
     // ---- หา hos_guid ของทุกรายการเป้าหมาย เรียงตาม icode ให้ผลคงที่ทุกครั้ง
     // รายการที่มีอยู่แล้วจะผูก guid กับแถวเดิม ไม่เพิ่มซ้ำ
@@ -202,6 +234,41 @@ async function chargeOne(db, fsid, vn, officerId, summary) {
 }
 
 /**
+ * ดีดชนิด 101-108 ที่ HOSxP ดีดเองไม่สำเร็จ (ดู progSrc) ตามช่วงวันที่ที่เลือก
+ * รหัสที่เป็น adp_code ของชนิด fee_schedule อื่นอยู่แล้ว (เช่น CANCER ของ 106) จะไม่หยิบมา
+ * เพราะแถวของชนิดนั้นถูกดีดด้วยแหล่งหลักอยู่แล้ว ถ้าหยิบมาด้วย guid จะไปผูกผิดแถว
+ */
+async function runProgram(db, d, officerId, summary) {
+  const own = await db.query('SELECT DISTINCT adp_code FROM nhso_fee_schedule_type WHERE adp_code IS NOT NULL');
+  const ownSet = new Set(own.map(r => String(r.adp_code)));
+  const rows = await db.query(
+    'SELECT f.ovst_fee_schedule_id AS fsid, o.vn, s.data_error_desc AS err' +
+    ' FROM ovst o JOIN ovst_fee_schedule f ON f.vn = o.vn' +
+    ' JOIN ovst_fee_schedule_summary s ON s.vn = f.vn' +
+    ' WHERE f.auto_opi_guid_1 IS NULL AND ' + PROG_TYPES +
+    " AND s.data_ok = 'N'" + d.sql +
+    ' ORDER BY 1 LIMIT 5000', d.params);
+  for (const r of rows) {
+    const codes = missingCodes(r.err).filter(c => !ownSet.has(c));
+    if (!codes.length) continue;
+    const fsid = Number(r.fsid);
+    const vn = String(r.vn);
+    summary.scanned++;
+    summary.program = (summary.program || 0) + 1;
+    try {
+      await chargeOne(db, fsid, vn, officerId, summary, progSrc(codes));
+    } catch (e) {
+      if (e.message === '__raced__') {
+        await writeLog(db, { vn: vn, status: 'skip', message: 'มีรอบอื่นดีดไปก่อนแล้ว ถอนรายการของรอบนี้ทิ้ง (fs_id ' + fsid + ')' });
+        continue;
+      }
+      summary.errors++;
+      await writeLog(db, { vn: vn, status: 'error', message: 'fs_id ' + fsid + ' (' + codes.join(',') + '): ' + e.message });
+    }
+  }
+}
+
+/**
  * ดีดค่าใช้จ่ายหนึ่งรอบ
  * @param {{from?:string,to?:string,officerId?:string,limitVn?:number,sweep?:boolean,trigger?:string}} opt
  *        sweep = ไล่ทีละชุดจนหมดคิว (ใช้กับรอบประจำวัน) ถ้าไม่ตั้งจะทำแค่ชุดเดียว
@@ -265,6 +332,8 @@ async function runOnce(opt) {
 
       if (fsRows.length < cap) break;
     }
+
+    if (opt.program) await runProgram(db, d, officerId, summary);
 
     const rest = await pending(opt.from, opt.to);
     summary.remain = rest.fsRows;
@@ -332,4 +401,4 @@ function status() {
   };
 }
 
-module.exports = { start, stop, status, runOnce, pending, saveSetting };
+module.exports = { start, stop, status, runOnce, pending, saveSetting, _test: { progSrc, missingCodes, PROG_TYPES } };

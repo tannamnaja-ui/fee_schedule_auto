@@ -9,7 +9,24 @@
   var allRows = [];
 
   var TXT_Y = 'เพิ่มค่าใช้จ่าย ADP แล้ว';
-  var TXT_N = 'ยังไม่มีค่าใช้จ่าย ADP';
+  var TXT_N = 'รอดีดค่าใช้จ่าย ADP';
+  // ชนิด fee_schedule ไม่มี adp_code หรือ nondrugitems ที่ผูกไว้ถูกปิดหมด ตัวดีดจะไม่ดีดให้
+  var TXT_X = 'ไม่มีรายการ ADP ให้ดีด';
+
+  // ชนิด 101-108 (ยกเว้น 104) HOSxP ดีดค่าใช้จ่ายให้เอง
+  var TXT_P = 'ดีดจากโปรแกรม';
+
+  var PROG_TXT = { done: 'ดีดแล้ว', not: 'ยังไม่ดีด', wait: 'ยังไม่ดีด (HOSxP ยังไม่ได้ตรวจ)' };
+  var PROG_CLS = { done: 'on', not: 'warn', wait: 'off' };
+
+  function stText(x) {
+    if (x.program) return TXT_P + ' · ' + (PROG_TXT[x.prog] || '');
+    return x.charged ? TXT_Y : (x.noAdp ? TXT_X : TXT_N);
+  }
+  function stClass(x) {
+    if (x.program) return PROG_CLS[x.prog] || 'tint';
+    return x.charged ? 'on' : (x.noAdp ? 'off' : 'warn');
+  }
 
   SHELL.initHeader();
 
@@ -85,7 +102,10 @@
   function paintSummary(s) {
     $('#sumTotal').textContent = 'ทั้งหมด ' + (s.total || 0);
     $('#sumCharged').textContent = 'เพิ่มค่าใช้จ่ายแล้ว ' + (s.charged || 0);
-    $('#sumNot').textContent = 'ยังไม่มีค่าใช้จ่าย ' + (s.notCharged || 0);
+    $('#sumNot').textContent = 'รอดีด ' + (s.notCharged || 0);
+    $('#sumNoAdp').textContent = 'ไม่มีรายการ ADP ให้ดีด ' + (s.noAdp || 0);
+    $('#sumProgram').textContent = 'ดีดจากโปรแกรม ' + (s.program || 0) +
+      ' (ดีดแล้ว ' + (s.programDone || 0) + ' · ยังไม่ดีด ' + (s.programNot || 0) + ')';
   }
 
   // ---------------------------------------------------------------- แสดงผล
@@ -94,7 +114,7 @@
     if (!kw) return allRows;
     return allRows.filter(function (x) {
       return (x.hn + ' ' + x.ptname + ' ' + x.depcode + ' ' + x.department + ' ' +
-        x.fs_name + ' ' + x.pttype + ' ' + x.pttype_name + ' ' + x.vstdate).toLowerCase().indexOf(kw) >= 0;
+        x.fs_id + ' ' + x.fs_name + ' ' + x.pttype + ' ' + x.pttype_name + ' ' + x.vstdate).toLowerCase().indexOf(kw) >= 0;
     });
   }
 
@@ -118,10 +138,10 @@
         '<td>' + UI.esc(x.ptname) + '</td>' +
         '<td class="mono">' + UI.esc(x.vstdate) + '</td>' +
         '<td>' + UI.esc(x.depcode ? SHELL.label(x.depcode, x.department) : '') + '</td>' +
-        '<td>' + UI.esc(x.fs_name) + '</td>' +
+        '<td>' + UI.esc(x.fs_id ? SHELL.label(x.fs_id, x.fs_name) : x.fs_name) + '</td>' +
         '<td>' + UI.esc(x.pttype ? SHELL.label(x.pttype, x.pttype_name) : '') + '</td>' +
-        '<td class="st"><span class="badge ' + (x.charged ? 'on' : 'warn') + '">' +
-          (x.charged ? TXT_Y : TXT_N) + '</span></td>' +
+        '<td class="st"><span class="badge ' + stClass(x) + '">' + stText(x) + '</span>' +
+          (x.prog_err ? '<div class="why">' + UI.esc(x.prog_err) + '</div>' : '') + '</td>' +
         '</tr>';
     }).join('');
   }
@@ -132,10 +152,10 @@
     if (!rows.length) { say('warn', 'ยังไม่มีข้อมูลให้บันทึก'); return; }
     var q = function (v) { return '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"'; };
     var lines = [['HN', 'ชื่อผู้ป่วย', 'วันที่รับบริการ', 'รหัสห้องตรวจ', 'ห้องตรวจ',
-      'ชนิด fee_schedule', 'สิทธิ', 'ชื่อสิทธิ', 'สถานะ'].map(q).join(',')];
+      'รหัส fee_schedule', 'ชนิด fee_schedule', 'สิทธิ', 'ชื่อสิทธิ', 'สถานะ', 'เหตุผลที่ HOSxP ยังไม่ดีด'].map(q).join(',')];
     rows.forEach(function (x) {
-      lines.push([x.hn, x.ptname, x.vstdate, x.depcode, x.department, x.fs_name,
-        x.pttype, x.pttype_name, x.charged ? TXT_Y : TXT_N].map(q).join(','));
+      lines.push([x.hn, x.ptname, x.vstdate, x.depcode, x.department, x.fs_id, x.fs_name,
+        x.pttype, x.pttype_name, stText(x), x.prog_err].map(q).join(','));
     });
     // \ufeff เพื่อให้ Excel อ่านภาษาไทยเป็น UTF-8 ได้ถูกต้อง
     var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
@@ -159,7 +179,7 @@
   load();
 
   // ---------------------------------------------------------------- ตัวดีดค่าใช้จ่าย ADP
-  var REFRESH_MS = 5 * 60 * 1000;
+  var REFRESH_MS = 3 * 60 * 1000;
   var refreshTimer = null;
 
   function paintAdpBadge(st) {
@@ -188,6 +208,7 @@
     $('#adpLastRun').textContent = 'รอบล่าสุด ' + lr.at +
       (lr.trigger === 'auto' ? ' (อัตโนมัติ)' : ' (สั่งเอง)') +
       ' · ตรวจ ' + lr.scanned + ' รายการ fee_schedule' +
+      (lr.program ? ' (HOSxP ดีดเองไม่สำเร็จ ' + lr.program + ')' : '') +
       ' · เพิ่ม opitemrece ' + lr.insertedRows + ' แถว' +
       ' · ข้ามรายการซ้ำ ' + (lr.dupSkipped || 0) +
       ' · บันทึก log ' + lr.logged + ' แถว' +
@@ -216,7 +237,7 @@
     }
   }
 
-  // หน้าจอรีเฟรชเองทุก 5 นาที จะได้เห็นผลของรอบอัตโนมัติโดยไม่ต้องกดอะไร
+  // หน้าจอรีเฟรชเองทุก 3 นาที ให้ตรงกับรอบตรวจ จะได้เห็นผลของรอบอัตโนมัติโดยไม่ต้องกดอะไร
   function startTimer() {
     if (refreshTimer) return;
     refreshTimer = setInterval(function () {
@@ -231,7 +252,10 @@
     var what = 'ทุก vn ที่ยังไม่มีค่าใช้จ่าย ADP (ไม่จำกัดวันที่)';
     if (scoped) {
       payload = { from: $('#dFrom').value, to: $('#dTo').value };
-      what = 'ช่วงวันที่ ' + payload.from + ' ถึง ' + payload.to;
+      what = 'ช่วงวันที่ ' + payload.from + ' ถึง ' + payload.to +
+        '\n\nรวมถึงชนิด 101-108 (ยกเว้น 104) ที่ HOSxP ดีดเองไม่สำเร็จ' +
+        ' เช่น "ไม่พบรหัสค่าบริการ ... ADP Code WALKIN" จะดีดรายการของรหัสนั้นให้ด้วย' +
+        ' (ทำเฉพาะตอนกดปุ่มนี้ รอบอัตโนมัติไม่ดีดส่วนนี้)';
       if (!payload.from || !payload.to) { say('warn', 'กรุณาเลือกช่วงวันที่ให้ครบ'); return; }
     }
     if (!confirm('ยืนยันดีดค่าใช้จ่าย ADP สำหรับ ' + what +
@@ -244,7 +268,8 @@
       else {
         var s2 = r.summary || {};
         say('ok', 'ดีดเสร็จ · เพิ่ม opitemrece ' + s2.insertedRows + ' แถว จาก ' + s2.scanned +
-          ' รายการ fee_schedule · ข้ามรายการซ้ำ ' + (s2.dupSkipped || 0) +
+          ' รายการ fee_schedule' + (s2.program ? ' (ในนี้เป็นรายการที่ HOSxP ดีดเองไม่สำเร็จ ' + s2.program + ')' : '') +
+          ' · ข้ามรายการซ้ำ ' + (s2.dupSkipped || 0) +
           ' · ผิดพลาด ' + s2.errors + ' · ค้างอีก ' + s2.remain);
       }
       paintLastRun(r.summary);
@@ -258,7 +283,7 @@
 
   $('#btnAdpSave').addEventListener('click', async function () {
     if ($('#adpEnabled').checked &&
-        !confirm('เปิดแล้วระบบจะตรวจทุก 10 นาที และดีดค่าใช้จ่ายลง opitemrece จริงโดยไม่ถามซ้ำ' +
+        !confirm('เปิดแล้วระบบจะตรวจทุก 3 นาที และดีดค่าใช้จ่ายลง opitemrece จริงโดยไม่ถามซ้ำ' +
           '\nดีดทุก vn ที่เข้าเงื่อนไขคิวรี่ ไม่จำกัดวันที่ รวมของวันนี้ด้วย' +
           '\n\nยืนยันเปิดใช้งาน')) return;
     UI.busy(this, true, 'กำลังบันทึก…');
