@@ -14,7 +14,7 @@ const dentpreg = require('./src/dentpreg');
 const palliative = require('./src/palliative');
 const { ROUTES } = require('./src/handlers');
 
-const PORT = Number(process.env.PORT) || 3005;
+const PORT = Number(process.env.PORT) || 3501;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const cfg = store.load();

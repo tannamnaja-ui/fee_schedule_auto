@@ -10,7 +10,7 @@ npm install
 npm start
 ```
 
-เปิดเบราว์เซอร์ที่ `http://localhost:3005` (หรือดับเบิลคลิก `start.bat`)
+เปิดเบราว์เซอร์ที่ `http://localhost:3501` (หรือดับเบิลคลิก `start.bat`)
 
 ## ลำดับการตั้งค่าครั้งแรก
 
@@ -79,7 +79,7 @@ npm start
 ### ตัวอย่างการเรียกจาก Postman
 
 ```
-POST http://<server>:3005/a/<รหัสเส้น>
+POST http://<server>:3501/a/<รหัสเส้น>
 Headers:
   x-fs-token: 10670K7M2QX9BFD
   x-fs-ch:    <รหัสช่องสัญญาณจากหน้าเว็บ>
