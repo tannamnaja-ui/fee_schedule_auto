@@ -2,10 +2,12 @@
 /**
  * เพิ่ม ADP Palliative (เงื่อนไขฟิกตายตัว ไม่มี template)
  *
- * vn ที่มี ICD10 Z515 และ Z718 ทั้งคู่ ต้องมี ADP ครบ 2 ตัว:
+ * vn ที่มี ICD10 Z515 และ Z718 ทั้งคู่ ต้องมี ADP ครบ 4 ตัว:
  *   - Cons01 (ให้คำแนะนำในการดูแลผู้ป่วย Palliative)
- *   - 55911 (ให้คำปรึกษาโดยพยาบาล > 30 นาที)
- * ขาดตัวไหนเพิ่มตัวนั้น ขาดทั้งคู่เพิ่มทั้งคู่ · มีแล้วไม่เพิ่มซ้ำ
+ *   - 55911  (ให้คำปรึกษาโดยพยาบาล > 30 นาที)
+ *   - Eva001 (ประเมินอาการผู้ป่วย Palliative)
+ *   - 30001  (เยี่ยมบ้าน Palliative care)
+ * ขาดตัวไหนเพิ่มตัวนั้น ขาดหลายตัวเพิ่มทุกตัวที่ขาด · มีแล้วไม่เพิ่มซ้ำ
  * ไม่ทำกลุ่มข้าราชการ (OFC, LGO, BKK หรือสิทธิต้นสังกัดข้าราชการ)
  *
  * รอบอัตโนมัติตรวจทุก 1 นาที เฉพาะ visit ตั้งแต่ "วันที่เริ่มดีดอัตโนมัติ" เป็นต้นไป
@@ -39,16 +41,25 @@ const HAS_CONS = adp(CONS);
 const HAS_TARGET = adp(TARGET);
 // visit ที่แสดงในทะเบียน / เป็นผู้ป่วย Palliative: ต้องมีรหัสโรค Z515 และ Z718 ทั้งคู่ มีตัวเดียวไม่แสดง
 const RELATED = '(' + HAS_Z515 + ' AND ' + HAS_Z718 + ')';
-// มี ADP ครบทั้งคู่แล้ว (Cons01 และ 55911)
-const HAS_BOTH = '(' + HAS_CONS + ' AND ' + HAS_TARGET + ')';
+// ADP ที่ vn ต้องมีครบ เรียงตามลำดับการเพิ่ม (Cons01 ก่อน เพราะตัวอื่นใช้แพทย์/ห้องตามแถว Cons01)
+const CODES = [
+  { code: CONS, label: 'Cons01' },
+  { code: TARGET, label: '55911' },
+  { code: 'EVA001', label: 'Eva001' },
+  { code: '30001', label: '30001' }
+];
+CODES.forEach(c => { c.has = adp(c.code); });
+// มี ADP ครบทุกตัวแล้ว
+const HAS_ALL = '(' + CODES.map(c => c.has).join(' AND ') + ')';
+const HAS_BOTH = HAS_ALL;
 const COND = RELATED;
 // ไม่ทำกลุ่มข้าราชการ: hipdata_code OFC / LGO / BKK หรือชื่อสิทธิมี "ข้าราชการ" / "ต้นสังกัด"
 // (บางสิทธิต้นสังกัดข้าราชการในฐานไม่ได้ตั้ง hipdata_code จึงต้องดูชื่อด้วย)
 const IS_GOV =
   'EXISTS (SELECT 1 FROM pttype pg WHERE pg.pttype = o.pttype AND (' +
   "pg.hipdata_code IN ('OFC', 'LGO', 'BKK') OR pg.name LIKE '%ข้าราชการ%' OR pg.name LIKE '%ต้นสังกัด%'))";
-// vn ที่ระบบจะเพิ่มให้จริง: Z515 + Z718 ไม่ใช่ข้าราชการ และยังขาด Cons01 หรือ 55911 อย่างน้อย 1 ตัว
-const COND_ADD = '(' + RELATED + ' AND NOT ' + IS_GOV + ' AND NOT ' + HAS_BOTH + ')';
+// vn ที่ระบบจะเพิ่มให้จริง: Z515 + Z718 ไม่ใช่ข้าราชการ และยังขาด ADP อย่างน้อย 1 ตัว
+const COND_ADD = '(' + RELATED + ' AND NOT ' + IS_GOV + ' AND NOT ' + HAS_ALL + ')';
 
 let timer = null;
 let running = false;
@@ -137,23 +148,34 @@ async function insertCode(t, vn, code, src, officerId) {
 const SRC_CONS =
   "SELECT d.doctor, NULL::varchar AS dep_code FROM ovstdiag d WHERE d.vn = o.vn AND d.icd10 IN ('Z515', 'Z718')" +
   " AND COALESCE(d.doctor, '') <> '' ORDER BY (d.icd10 = 'Z515') DESC, d.ovst_diag_id LIMIT 1";
-// แพทย์/ห้องของ 55911: ตามแถว Cons01 (ผู้ให้คำแนะนำ Palliative)
+// แพทย์/ห้องของ 55911, Eva001, 30001: ตามแถว Cons01 (ผู้ให้คำแนะนำ Palliative)
 const SRC_TARGET =
   'SELECT x.doctor, x.dep_code FROM opitemrece x JOIN nondrugitems nx ON nx.icode = x.icode' +
   " WHERE x.vn = o.vn AND UPPER(nx.nhso_adp_code) = '" + CONS + "' ORDER BY x.rxdate, x.rxtime LIMIT 1";
+CODES.forEach(c => { c.src = c.code === CONS ? SRC_CONS : SRC_TARGET; });
 
 /**
  * เติม ADP ที่ขาดให้ vn เดียว ใน transaction เดียว
- * ขาด Cons01 เพิ่ม Cons01 · ขาด 55911 เพิ่ม 55911 · ขาดทั้งคู่เพิ่มทั้งคู่ (Cons01 ก่อน)
+ * ไล่ตาม CODES: ตัวไหนยังไม่มีเพิ่มตัวนั้น (Cons01 ก่อน)
+ * คืน { added: [{label, row}], logged } หรือ null ถ้าไม่ได้เพิ่มอะไร
  */
 async function chargeVn(db, vn, officerId) {
   return db.tx(async (t) => {
     await t.query('SELECT pg_advisory_xact_lock(hashtext(?))', ['opi:' + vn]);
-    const cons = await insertCode(t, vn, CONS, SRC_CONS, officerId);
-    const target = await insertCode(t, vn, TARGET, SRC_TARGET, officerId);
-    if (!cons && !target) return null;
-    return { cons: cons, target: target, logged: (cons ? cons.logged : 0) + (target ? target.logged : 0) };
+    const added = [];
+    let logged = 0;
+    for (const c of CODES) {
+      const r = await insertCode(t, vn, c.code, c.src, officerId);
+      if (r) { added.push({ label: c.label, row: r.row }); logged += r.logged; }
+    }
+    return added.length ? { added: added, logged: logged } : null;
   });
+}
+
+function emptyAdded() {
+  const o = {};
+  CODES.forEach(c => { o[c.label] = 0; });
+  return o;
 }
 
 async function runOnce(opt) {
@@ -164,7 +186,7 @@ async function runOnce(opt) {
   const c = conf();
   const summary = {
     at: nowStamp(), trigger: opt.trigger || 'manual', from: opt.from || '', to: opt.to || '',
-    scanned: 0, inserted: 0, addedCons: 0, added55911: 0, skipped: 0, logged: 0, errors: 0, remain: 0,
+    scanned: 0, inserted: 0, added: emptyAdded(), skipped: 0, logged: 0, errors: 0, remain: 0,
     elapsedMs: 0, error: ''
   };
   try {
@@ -173,9 +195,9 @@ async function runOnce(opt) {
     await schema.ensureTables(db);
     const officerId = Number(opt.officerId || c.officerId || 0);
     if (!officerId) throw new Error('ยังไม่ได้กำหนดผู้ใช้ที่จะบันทึกลง officer_activity_log กรุณากดบันทึกการตั้งค่าอีกครั้งขณะเข้าสู่ระบบ');
-    for (const code of [CONS, TARGET]) {
-      const it = await db.query("SELECT icode FROM nondrugitems WHERE UPPER(nhso_adp_code) = '" + code + "' AND istatus = 'Y' LIMIT 1");
-      if (!it.length) throw new Error('ไม่พบรายการ nondrugitems ที่เปิดใช้งานของ ADP ' + code);
+    for (const c of CODES) {
+      const it = await db.query("SELECT icode FROM nondrugitems WHERE UPPER(nhso_adp_code) = '" + c.code + "' AND istatus = 'Y' LIMIT 1");
+      if (!it.length) throw new Error('ไม่พบรายการ nondrugitems ที่เปิดใช้งานของ ADP ' + c.label);
     }
 
     const d = dateWhere(opt.from, opt.to);
@@ -194,14 +216,13 @@ async function runOnce(opt) {
           if (!out) { summary.skipped++; continue; }
           summary.inserted++;
           summary.logged += out.logged;
-          const both = out.cons && out.target;
-          for (const [x, name] of [[out.cons, 'Cons01'], [out.target, TARGET]]) {
-            if (!x) continue;
-            if (x === out.cons) summary.addedCons++; else summary.added55911++;
+          const lacked = out.added.map(a => a.label).join(', ');
+          for (const a of out.added) {
+            summary.added[a.label] = (summary.added[a.label] || 0) + 1;
             await writeLog(db, {
-              vn: vn, hn: x.row.hn, depcode: x.row.dep_code, icode: x.row.icode, qty: 1, status: 'insert',
-              message: 'เพิ่ม ADP ' + name + ' (Palliative: Z515 + Z718' + (both ? ' · ขาดทั้ง Cons01 และ 55911' : ' · ขาด ' + name) +
-                ') ' + Number(x.row.unitprice || 0) + ' บาท'
+              vn: vn, hn: a.row.hn, depcode: a.row.dep_code, icode: a.row.icode, qty: 1, status: 'insert',
+              message: 'เพิ่ม ADP ' + a.label + ' (Palliative: Z515 + Z718 · ขาด ' + lacked + ') ' +
+                Number(a.row.unitprice || 0) + ' บาท'
             });
           }
         } catch (e) {
@@ -223,6 +244,10 @@ async function runOnce(opt) {
   return summary;
 }
 
+function addedText(a) {
+  return CODES.map(c => c.label + ' ' + ((a && a[c.label]) || 0)).join(', ');
+}
+
 // ---------------------------------------------------------------- ตัวตรวจสอบอัตโนมัติ
 function stop() {
   if (timer) { clearInterval(timer); timer = null; }
@@ -237,7 +262,7 @@ async function tick() {
   try {
     const s = await runOnce({ from: c.fromDate, trigger: 'auto' });
     if (s.error) console.error('[palliative] รอบอัตโนมัติล้มเหลว:', s.error);
-    else if (s.inserted) console.log('[palliative] รอบอัตโนมัติ ' + s.at + ' · เติม ' + s.inserted + ' vn (Cons01 ' + s.addedCons + ', 55911 ' + s.added55911 + ') · ค้างอีก ' + s.remain);
+    else if (s.inserted) console.log('[palliative] รอบอัตโนมัติ ' + s.at + ' · เติม ' + s.inserted + ' vn (' + addedText(s.added) + ') · ค้างอีก ' + s.remain);
   } catch (e) {
     console.error('[palliative] รอบอัตโนมัติล้มเหลว:', e.message);
   }
@@ -272,6 +297,6 @@ function status() {
 
 module.exports = {
   start, stop, status, runOnce, pending, saveSetting,
-  HAS_Z515, HAS_Z718, HAS_CONS, HAS_TARGET, HAS_BOTH, COND, IS_GOV, COND_ADD, RELATED, TARGET, SP_USE,
+  HAS_Z515, HAS_Z718, HAS_CONS, HAS_TARGET, HAS_BOTH, HAS_ALL, CODES, COND, IS_GOV, COND_ADD, RELATED, TARGET, SP_USE,
   _test: { chargeVn, insertCode, SRC_CONS, SRC_TARGET }
 };

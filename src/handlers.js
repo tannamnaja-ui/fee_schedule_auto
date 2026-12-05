@@ -824,7 +824,7 @@ route('pal.run', 'session', async (p, ctx) => {
   return { ok: !summary.error, message: summary.error || '', summary: summary };
 });
 
-/** ทะเบียน visit ที่มี Z515 และ Z718 ทั้งคู่ พร้อมสถานะ Cons01 / สิทธิ และ 55911 */
+/** ทะเบียน visit ที่มี Z515 และ Z718 ทั้งคู่ (ไม่รวมสิทธิข้าราชการ) พร้อมสถานะ ADP ทั้ง 4 ตัว */
 route('pal.list', 'session', async (p) => {
   const db = await dbm.getShared();
   const from = String(p.from || '').trim();
@@ -832,11 +832,10 @@ route('pal.list', 'session', async (p) => {
   if (!DATE_RE.test(from) || !DATE_RE.test(to)) return { ok: false, message: 'กรุณาเลือกช่วงวันที่ให้ครบ' };
   if (from > to) return { ok: false, message: 'วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด' };
   const limit = 3000;
-  // Y = มี Cons01 และ 55911 ครบแล้ว, N = ขาดตัวใดตัวหนึ่งหรือทั้งคู่ (จะเพิ่ม)
-  // G = ขาดแต่เป็นสิทธิกลุ่มข้าราชการ (ไม่เพิ่ม)
-  const ST = 'CASE WHEN ' + palliative.HAS_BOTH + " THEN 'Y'" +
-    ' WHEN ' + palliative.COND_ADD + " THEN 'N' ELSE 'G' END";
-  const status = ['Y', 'N', 'G'].indexOf(p.status) >= 0 ? p.status : '';
+  const CODES = palliative.CODES;
+  // Y = มี ADP ครบทุกตัวแล้ว, N = ยังขาดอย่างน้อย 1 ตัว (จะเพิ่ม)
+  const ST = 'CASE WHEN ' + palliative.HAS_ALL + " THEN 'Y' ELSE 'N' END";
+  const status = ['Y', 'N'].indexOf(p.status) >= 0 ? p.status : '';
 
   const base =
     ' FROM ovst o' +
@@ -846,44 +845,42 @@ route('pal.list', 'session', async (p) => {
     ' WHERE o.vstdate BETWEEN ? AND ? AND ' + palliative.RELATED + ' AND NOT ' + palliative.IS_GOV;
   const where = status ? ' AND (' + ST + ") = '" + status + "'" : '';
   const flag = sql => 'CASE WHEN ' + sql + ' THEN 1 ELSE 0 END';
+  const codeCols = CODES.map((c, i) => flag(c.has) + ' AS a' + i).join(', ');
 
   const rows = await db.query(
     "SELECT o.hn, o.vn, o.vstdate, concat(pp.pname, pp.fname, ' ', pp.lname) AS ptname," +
     ' o.main_dep AS depcode, k.department, o.pttype, p.name AS pttype_name, p.hipdata_code,' +
-    ' ' + flag(palliative.IS_GOV) + ' AS gov,' +
     ' ' + flag(palliative.HAS_Z515) + ' AS z515, ' + flag(palliative.HAS_Z718) + ' AS z718,' +
-    ' ' + flag(palliative.HAS_CONS) + ' AS cons, ' + flag(palliative.HAS_TARGET) + ' AS t55911,' +
-    ' ' + ST + ' AS st' +
+    ' ' + codeCols + ', ' + ST + ' AS st' +
     base + where + ' ORDER BY o.vstdate, o.main_dep, o.hn LIMIT ' + limit, [from, to]);
 
-  const sumRows = await db.query('SELECT ' + ST + ' AS st, COUNT(*) AS n' + base + ' GROUP BY 1', [from, to]);
-  const cnt = { Y: 0, N: 0, G: 0 };
-  sumRows.forEach(r => { cnt[String(r.st)] = Number(r.n) || 0; });
-  // แยกจำนวนที่รอเพิ่มตามตัวที่ขาด
-  const lack = await db.query(
-    'SELECT SUM(CASE WHEN NOT ' + palliative.HAS_CONS + ' AND NOT ' + palliative.HAS_TARGET + ' THEN 1 ELSE 0 END) AS both_,' +
-    ' SUM(CASE WHEN NOT ' + palliative.HAS_CONS + ' AND ' + palliative.HAS_TARGET + ' THEN 1 ELSE 0 END) AS cons_,' +
-    ' SUM(CASE WHEN ' + palliative.HAS_CONS + ' AND NOT ' + palliative.HAS_TARGET + ' THEN 1 ELSE 0 END) AS t_' +
-    base + ' AND ' + palliative.COND_ADD, [from, to]);
-  const lk = lack[0] || {};
+  // สรุป: ทั้งหมด / ครบ / รอเพิ่ม และจำนวนที่ขาดแยกตามรหัส
+  const sum = await db.query(
+    'SELECT COUNT(*) AS total, SUM(' + flag(palliative.HAS_ALL) + ') AS done, ' +
+    CODES.map((c, i) => 'SUM(' + flag('NOT ' + c.has) + ') AS l' + i).join(', ') + base, [from, to]);
+  const s0 = sum[0] || {};
+  const total = Number(s0.total) || 0;
+  const done = Number(s0.done) || 0;
+  const lack = {};
+  CODES.forEach((c, i) => { lack[c.label] = Number(s0['l' + i]) || 0; });
 
   const str = v => (v == null ? '' : String(v));
   return {
     ok: true,
     truncated: rows.length >= limit,
-    summary: {
-      total: cnt.Y + cnt.N + cnt.G, done: cnt.Y, missing: cnt.N, gov: cnt.G,
-      lackBoth: Number(lk.both_) || 0, lackCons: Number(lk.cons_) || 0, lack55911: Number(lk.t_) || 0
-    },
-    rows: rows.map(r => ({
-      hn: str(r.hn), vn: str(r.vn), vstdate: ymd(r.vstdate), ptname: str(r.ptname),
-      depcode: str(r.depcode), department: str(r.department),
-      pttype: str(r.pttype), pttype_name: str(r.pttype_name),
-      z515: Number(r.z515) === 1, z718: Number(r.z718) === 1,
-      cons: Number(r.cons) === 1, t55911: Number(r.t55911) === 1,
-      hipdata: str(r.hipdata_code), gov: Number(r.gov) === 1,
-      st: str(r.st)
-    }))
+    codes: CODES.map(c => c.label),
+    summary: { total: total, done: done, missing: total - done, lack: lack },
+    rows: rows.map(r => {
+      const has = {};
+      CODES.forEach((c, i) => { has[c.label] = Number(r['a' + i]) === 1; });
+      return {
+        hn: str(r.hn), vn: str(r.vn), vstdate: ymd(r.vstdate), ptname: str(r.ptname),
+        depcode: str(r.depcode), department: str(r.department),
+        pttype: str(r.pttype), pttype_name: str(r.pttype_name), hipdata: str(r.hipdata_code),
+        z515: Number(r.z515) === 1, z718: Number(r.z718) === 1,
+        has: has, st: str(r.st)
+      };
+    })
   };
 });
 

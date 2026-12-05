@@ -42,7 +42,7 @@
         <div class="icon">🕊️</div>
         <div>
           <h2>เพิ่ม ADP Palliative</h2>
-          <p>vn ที่มี Z515 + Z718 ต้องมี ADP Cons01 และ 55911 ครบ · ขาดตัวไหนเพิ่มตัวนั้น ขาดทั้งคู่เพิ่มทั้งคู่ · มีแล้วไม่เพิ่มซ้ำ</p>
+          <p>vn ที่มี Z515 + Z718 ต้องมี ADP Cons01, 55911, Eva001 และ 30001 ครบ 4 ตัว · ขาดตัวไหนเพิ่มตัวนั้น · มีแล้วไม่เพิ่มซ้ำ</p>
         </div>
         <div class="spacer"></div>
         <span class="badge off" id="caBadge">ปิดอยู่</span>
@@ -112,7 +112,7 @@
             <label for="fStatus">สถานะ</label>
             <select id="fStatus">
               <option value="">ทั้งหมด</option>
-              <option value="Y">ครบ 2 ตัว (Cons01 + 55911)</option>
+              <option value="Y">ครบ 4 ตัว</option>
               <option value="N">ยังขาด (จะเพิ่มให้)</option>
             </select>
           </div>
@@ -133,7 +133,7 @@
 
         <div class="btn-row" style="margin-top:14px;gap:8px">
           <span class="badge tint" id="sumTotal">ทั้งหมด 0</span>
-          <span class="badge on" id="sumHas">ครบ 2 ตัว 0</span>
+          <span class="badge on" id="sumHas">ครบ 4 ตัว 0</span>
           <span class="badge warn" id="sumMissing">รอเพิ่ม 0</span>
         </div>
 
@@ -149,12 +149,14 @@
                 <th style="width:1%">Z718</th>
                 <th style="width:1%">Cons01</th>
                 <th style="width:1%">55911</th>
+                <th style="width:1%">Eva001</th>
+                <th style="width:1%">30001</th>
                 <th>สิทธิการรักษา</th>
                 <th class="st" style="width:1%">สถานะ</th>
               </tr>
             </thead>
             <tbody id="rows">
-              <tr><td colspan="10"><div class="empty">กำลังโหลด…</div></td></tr>
+              <tr><td colspan="12"><div class="empty">กำลังโหลด…</div></td></tr>
             </tbody>
           </table>
         </div>
