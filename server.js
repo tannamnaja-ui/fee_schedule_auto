@@ -218,9 +218,15 @@ app.post('/a/:rid', async (req, res) => {
   }
 });
 
+// ให้ตัวเปิดโปรแกรม (start.vbs) ตรวจได้ว่าพอร์ตนี้เป็นโปรแกรมนี้จริง ไม่ใช่โปรแกรมอื่นที่ใช้พอร์ตเดียวกัน
+app.get('/__asf', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.type('text').send('fee_schedule_auto');
+});
+
 app.use((req, res) => res.redirect('/'));
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log('');
   console.log('  ระบบเพิ่มค่าบริการ fee_schedule อัตโนมัติ');
   console.log('  เปิดใช้งานที่  http://localhost:' + PORT);
@@ -251,4 +257,13 @@ app.listen(PORT, () => {
   console.log('  ADP Palliative  ' + (pst.enabled
     ? 'ตรวจทุก ' + pst.checkEveryMin + ' นาที · ตั้งแต่ visit วันที่ ' + pst.fromDate
     : 'ปิดอยู่'));
+});
+
+server.on('error', (e) => {
+  if (e && e.code === 'EADDRINUSE') {
+    console.error('[server] พอร์ต ' + PORT + ' ถูกโปรแกรมอื่นใช้อยู่ เปิดเซิร์ฟเวอร์ไม่ได้');
+  } else {
+    console.error('[server] เปิดเซิร์ฟเวอร์ไม่สำเร็จ:', e && e.message);
+  }
+  process.exit(1);
 });
