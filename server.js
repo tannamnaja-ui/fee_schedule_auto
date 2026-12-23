@@ -12,6 +12,7 @@ const adp = require('./src/adp');
 const cancer = require('./src/cancer');
 const dentpreg = require('./src/dentpreg');
 const palliative = require('./src/palliative');
+const erucae = require('./src/erucae');
 const { ROUTES } = require('./src/handlers');
 
 const PORT = Number(process.env.PORT) || 3501;
@@ -127,6 +128,7 @@ app.get('/app/adp-log', (req, res) => sendPage(res, 'adp-log.html'));
 app.get('/app/cancer-adp', (req, res) => sendPage(res, 'cancer-adp.html'));
 app.get('/app/dent-preg', (req, res) => sendPage(res, 'dent-preg.html'));
 app.get('/app/palliative', (req, res) => sendPage(res, 'palliative.html'));
+app.get('/app/er-ucae', (req, res) => sendPage(res, 'er-ucae.html'));
 
 app.use('/css', express.static(path.join(PUBLIC_DIR, 'css'), { maxAge: 0 }));
 app.use('/js', express.static(path.join(PUBLIC_DIR, 'js'), { maxAge: 0 }));
@@ -256,6 +258,11 @@ const server = app.listen(PORT, () => {
   const pst = palliative.status();
   console.log('  ADP Palliative  ' + (pst.enabled
     ? 'ตรวจทุก ' + pst.checkEveryMin + ' นาที · ตั้งแต่ visit วันที่ ' + pst.fromDate
+    : 'ปิดอยู่'));
+  erucae.start();
+  const est = erucae.status();
+  console.log('  ER คุณภาพ UC/AE + ER-EXT  ' + (est.enabled
+    ? 'ตรวจทุก ' + est.checkEveryMin + ' นาที · ตั้งแต่ visit วันที่ ' + est.fromDate
     : 'ปิดอยู่'));
 });
 

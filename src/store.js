@@ -25,6 +25,11 @@ const DEFAULTS = {
   dentpreg: { enabled: false, officerId: '', fromDate: '', lastSummary: null },
   // เติม ADP Cons01 / 55911 ที่ขาด เมื่อ vn มี Z515 + Z718 (Palliative) ตรวจทุก 1 นาที
   palliative: { enabled: false, officerId: '', fromDate: '', lastSummary: null },
+  // ER คุณภาพ: ใส่ visit_pttype.nhso_ucae_type_code (A/E) + ADP ER-EXT เฉพาะ UCS/WEL ในช่วงเวลา ตรวจทุก 1 นาที
+  erucae: {
+    enabled: false, officerId: '', fromDate: '', lastSummary: null,
+    times: { wdFrom: '16:30', wdTo: '20:30', we1From: '08:00', we1To: '12:30', we2From: '16:30', we2To: '20:30' }
+  },
   // ผูกชื่อตาราง/คอลัมน์เอง เผื่อ HOSxP แต่ละเวอร์ชันตั้งชื่อไม่เหมือนกัน
   mapping: {
     fee:  { table: '', idCol: '', nameCol: '' },

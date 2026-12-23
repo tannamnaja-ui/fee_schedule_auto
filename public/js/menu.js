@@ -29,6 +29,15 @@
     el.textContent = 'อัตโนมัติทุก ' + st.checkEveryMin + ' นาที' + (r.pendingAuto ? ' · รอเพิ่ม ' + r.pendingAuto + ' vn' : '');
   }).catch(function () { $('#dpStat').textContent = 'อ่านสถานะไม่ได้'; });
 
+  // สถานะการ์ด ER คุณภาพ (UC/AE + ER-EXT)
+  API.guarded('er.get', {}).then(function (r) {
+    var st = r.status || {};
+    var el = $('#erStat');
+    if (!st.enabled) { el.className = 'badge off'; el.textContent = 'อัตโนมัติปิดอยู่ · กดทำเองได้'; return; }
+    el.className = r.pendingAuto ? 'badge warn' : 'badge on';
+    el.textContent = 'อัตโนมัติทุก ' + st.checkEveryMin + ' นาที' + (r.pendingAuto ? ' · รอทำ ' + r.pendingAuto + ' vn' : '');
+  }).catch(function () { $('#erStat').textContent = 'อ่านสถานะไม่ได้'; });
+
   // สถานะการ์ด ADP CANCER
   API.guarded('cancer.get', {}).then(function (r) {
     var st = r.status || {};

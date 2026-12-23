@@ -152,6 +152,9 @@ async function chargeOne(db, fsid, vn, officerId, summary, src) {
       " n.income, f.doctor_code, p.paidst, LOCALTIMESTAMP(0), n.price, 'ADD_fs', substr(n.name, 1, 30)" +
       from.sql + ' AND f.ovst_fee_schedule_id = ?' +
       ' AND NOT EXISTS (SELECT 1 FROM opitemrece x WHERE x.vn = o.vn AND x.icode = n.icode)' +
+      // vn ที่เป็น ER คุณภาพ (มี ER-EXT แล้ว) ไม่ต้องมี WALKIN — กล่อง ER คุณภาพลบ WALKIN ออก ห้ามเพิ่มกลับ
+      " AND NOT (UPPER(n.nhso_adp_code) = 'WALKIN' AND EXISTS (SELECT 1 FROM opitemrece xe" +
+      " JOIN nondrugitems ne ON ne.icode = xe.icode WHERE xe.vn = o.vn AND UPPER(ne.nhso_adp_code) = 'ER-EXT'))" +
       ' RETURNING hos_guid, vn, hn, icode, unitprice',
       from.params.concat([fsid]));
 

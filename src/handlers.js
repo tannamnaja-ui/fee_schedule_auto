@@ -9,6 +9,7 @@ const adp = require('./adp');
 const cancer = require('./cancer');
 const dentpreg = require('./dentpreg');
 const palliative = require('./palliative');
+const erucae = require('./erucae');
 
 /**
  * ตารางเส้น API ทั้งหมดของระบบ
@@ -879,6 +880,119 @@ route('pal.list', 'session', async (p) => {
         pttype: str(r.pttype), pttype_name: str(r.pttype_name), hipdata: str(r.hipdata_code),
         z515: Number(r.z515) === 1, z718: Number(r.z718) === 1,
         has: has, st: str(r.st)
+      };
+    })
+  };
+});
+
+// ---------------------------------------------------------------- ER คุณภาพ: UC/AE + ADP ER-EXT
+
+route('er.get', 'session', async () => {
+  const st = erucae.status();
+  let wait = null;
+  try { wait = st.fromDate ? await erucae.pending(st.fromDate, '') : null; } catch (e) { /* อ่านไม่ได้ก็ไม่โชว์ */ }
+  return { ok: true, status: st, defaults: erucae.DEFAULT_TIMES, pendingAuto: wait };
+});
+
+route('er.save', 'session', async (p, ctx) => {
+  const officerId = String((ctx.session && ctx.session.user && ctx.session.user.officerId) || '').trim();
+  const enabled = !!p.enabled;
+  const fromDate = String(p.fromDate || '').trim();
+  if (enabled && !/^\d+$/.test(officerId)) {
+    return { ok: false, message: 'ผู้ใช้ที่เข้าสู่ระบบไม่มี officer_id จึงบันทึก officer_activity_log ไม่ได้' };
+  }
+  if (enabled && !DATE_RE.test(fromDate)) return { ok: false, message: 'กรุณาเลือกวันที่เริ่มดีดอัตโนมัติ' };
+  const times = p.times || {};
+  const bad = erucae.validateTimes(times);
+  if (bad) return { ok: false, message: bad };
+  const cur = store.load().erucae || {};
+  const st = erucae.saveSetting({
+    enabled: enabled,
+    fromDate: DATE_RE.test(fromDate) ? fromDate : String(cur.fromDate || ''),
+    officerId: officerId || String(cur.officerId || ''),
+    times: erucae.normTimes(times)
+  });
+  const t = st.times;
+  return {
+    ok: true,
+    message: (enabled
+      ? 'เปิดการทำงานอัตโนมัติแล้ว ตรวจทุก ' + st.checkEveryMin + ' นาที ตั้งแต่ visit วันที่ ' + st.fromDate
+      : 'บันทึกแล้ว · อัตโนมัติปิดอยู่') +
+      ' · เวลา จ-ศ ' + t.wdFrom + '-' + t.wdTo + ', ส-อา ' + t.we1From + '-' + t.we1To + ' และ ' + t.we2From + '-' + t.we2To,
+    status: st
+  };
+});
+
+route('er.run', 'session', async (p, ctx) => {
+  const officerId = String((ctx.session && ctx.session.user && ctx.session.user.officerId) || '').trim();
+  if (!/^\d+$/.test(officerId)) {
+    return { ok: false, message: 'ผู้ใช้ที่เข้าสู่ระบบไม่มี officer_id จึงบันทึก officer_activity_log ไม่ได้' };
+  }
+  const from = String(p.from || '').trim();
+  const to = String(p.to || '').trim();
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) return { ok: false, message: 'กรุณาเลือกช่วงวันที่ให้ครบ' };
+  if (from > to) return { ok: false, message: 'วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด' };
+  const summary = await erucae.runOnce({ from: from, to: to, officerId: officerId, trigger: 'manual' });
+  return { ok: !summary.error, message: summary.error || '', summary: summary };
+});
+
+/** ทะเบียน visit สิทธิ UCS/WEL ในช่วงเวลา ER คุณภาพ พร้อมสถานะ UC/AE และ ADP ER-EXT */
+route('er.list', 'session', async (p) => {
+  const db = await dbm.getShared();
+  const from = String(p.from || '').trim();
+  const to = String(p.to || '').trim();
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) return { ok: false, message: 'กรุณาเลือกช่วงวันที่ให้ครบ' };
+  if (from > to) return { ok: false, message: 'วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด' };
+  const limit = 3000;
+  const t = erucae.conf().times;
+  // Y = ครบ (มี UC/AE และ ADP แล้ว), N = จะทำ, W = รอลงโรคหลัก (UC/AE ยังว่าง), X = ตั้ง UC/AE เป็นค่าอื่นไว้ ไม่ทำ
+  const ST = 'CASE WHEN ' + erucae.OTHER_UCAE + " THEN 'X'" +
+    ' WHEN NOT ' + erucae.NEED_UCAE + ' AND ' + erucae.HAS_ADP + ' AND NOT ' + erucae.HAS_WALKIN + " THEN 'Y'" +
+    ' WHEN ' + erucae.NEED_UCAE + ' AND NOT ' + erucae.HAS_PDX + " THEN 'W'" +
+    " ELSE 'N' END";
+  const status = ['Y', 'N', 'W', 'X'].indexOf(p.status) >= 0 ? p.status : '';
+
+  const base =
+    ' FROM ovst o' +
+    ' LEFT OUTER JOIN patient pp ON pp.hn = o.hn' +
+    ' LEFT OUTER JOIN kskdepartment k ON k.depcode = o.main_dep' +
+    ' WHERE o.vstdate BETWEEN ? AND ? AND ' + erucae.base(t);
+  const where = status ? ' AND (' + ST + ") = '" + status + "'" : '';
+  const flag = sql => 'CASE WHEN ' + sql + ' THEN 1 ELSE 0 END';
+
+  const rows = await db.query(
+    "SELECT o.hn, o.vn, o.vstdate, to_char(o.vsttime, 'HH24:MI') AS vsttime, EXTRACT(ISODOW FROM o.vstdate) AS dow," +
+    " concat(pp.pname, pp.fname, ' ', pp.lname) AS ptname, o.main_dep AS depcode, k.department," +
+    ' rt.pttype, rt.pttype_name, rt.hipdata_code, rt.ucae,' +
+    ' ' + erucae.PDX + ' AS pdx, ' + flag(erucae.HAS_ADP) + ' AS has_adp, ' + flag(erucae.HAS_WALKIN) + ' AS has_walkin, ' + ST + ' AS st' +
+    base.replace(' WHERE ',
+      ' LEFT JOIN LATERAL (SELECT vr.pttype, pr.name AS pttype_name, pr.hipdata_code,' +
+      "   TRIM(vr.nhso_ucae_type_code) AS ucae FROM visit_pttype vr JOIN pttype pr ON pr.pttype = vr.pttype" +
+      '   WHERE vr.vn = o.vn AND pr.hipdata_code IN ' + erucae.RIGHT_CODES + ' ORDER BY vr.pttype_number LIMIT 1) rt ON TRUE' +
+      ' WHERE ') +
+    where + ' ORDER BY o.vstdate, o.vsttime, o.hn LIMIT ' + limit, [from, to]);
+
+  const sumRows = await db.query('SELECT ' + ST + ' AS st, COUNT(*) AS n' + base + ' GROUP BY 1', [from, to]);
+  const cnt = { Y: 0, N: 0, W: 0, X: 0 };
+  sumRows.forEach(r => { cnt[String(r.st)] = Number(r.n) || 0; });
+
+  const str = v => (v == null ? '' : String(v));
+  return {
+    ok: true,
+    truncated: rows.length >= limit,
+    times: t,
+    summary: { total: cnt.Y + cnt.N + cnt.W + cnt.X, done: cnt.Y, todo: cnt.N, wait: cnt.W, other: cnt.X },
+    rows: rows.map(r => {
+      const pdx = str(r.pdx);
+      return {
+        hn: str(r.hn), vn: str(r.vn), vstdate: ymd(r.vstdate), vsttime: str(r.vsttime), dow: Number(r.dow) || 0,
+        ptname: str(r.ptname), depcode: str(r.depcode), department: str(r.department),
+        pttype: str(r.pttype), pttype_name: str(r.pttype_name), hipdata: str(r.hipdata_code),
+        ucae: str(r.ucae), pdx: pdx,
+        want: pdx ? (/^[ST]/i.test(pdx) ? 'A' : 'E') : '',
+        hasAdp: Number(r.has_adp) === 1,
+        hasWalkin: Number(r.has_walkin) === 1,
+        st: str(r.st)
       };
     })
   };
