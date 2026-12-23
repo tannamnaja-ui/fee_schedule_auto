@@ -24,7 +24,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // รหัสโรคที่เข้าเงื่อนไข (เก็บใน ovstdiag แบบไม่มีจุด เช่น C509)
 const DIAG = "(LEFT(d.icd10, 3) BETWEEN 'C00' AND 'C97' OR d.icd10 IN ('D45', 'D471', 'D472', 'D473'))";
-const HAS_DIAG = 'EXISTS (SELECT 1 FROM ovstdiag d WHERE d.vn = o.vn AND ' + DIAG + ')';
+// OFFSET 0 กัน planner แปลงเป็น semi-join ที่ไล่ข้อมูลทุกปีก่อนกรองวันที่ (เคยช้าจนโดน statement timeout)
+const HAS_DIAG = 'EXISTS (SELECT 1 FROM ovstdiag d WHERE d.vn = o.vn AND ' + DIAG + ' OFFSET 0)';
 // vn นี้มี ADP CANCER แล้วหรือยัง ดูจากรหัส ADP ไม่ใช่ icode เพราะอาจมีหลาย icode ที่ผูก CANCER
 const HAS_CA =
   'EXISTS (SELECT 1 FROM opitemrece x JOIN nondrugitems nx ON nx.icode = x.icode' +

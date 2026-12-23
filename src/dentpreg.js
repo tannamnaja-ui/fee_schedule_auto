@@ -33,8 +33,9 @@ function has(code) {
 const HAS_ANY = '(' + has('30008') + ' OR ' + has('30009') + ')';
 const HAS_BOTH = '(' + has('30008') + ' AND ' + has('30009') + ')';
 // ทำเฉพาะสิทธิ UCS / WEL (pttype.hipdata_code) และเป็นคนไทย (patient.citizenship = 99 สัญชาติไทย)
-const RIGHT_OK = "EXISTS (SELECT 1 FROM pttype pe WHERE pe.pttype = o.pttype AND pe.hipdata_code IN ('UCS', 'WEL'))";
-const THAI_OK = "EXISTS (SELECT 1 FROM patient pq WHERE pq.hn = o.hn AND TRIM(pq.citizenship) = '99')";
+const RIGHT_OK = "EXISTS (SELECT 1 FROM pttype pe WHERE pe.pttype = o.pttype AND pe.hipdata_code IN ('UCS', 'WEL') OFFSET 0)";
+const THAI_OK = "EXISTS (SELECT 1 FROM patient pq WHERE pq.hn = o.hn AND TRIM(pq.citizenship) = '99' OFFSET 0)";
+// OFFSET 0 กัน planner แปลงเป็น semi-join ที่ไล่ข้อมูลทุกปีก่อนกรองวันที่ (เคยช้าจนโดน statement timeout)
 const ELIG = '(' + RIGHT_OK + ' AND ' + THAI_OK + ')';
 
 let timer = null;

@@ -66,9 +66,10 @@ function validateTimes(t) {
 // ---------------------------------------------------------------- SQL (alias ของ ovst ต้องเป็น o)
 const RIGHT_CODES = "('UCS', 'WEL')";
 // มีแถว visit_pttype สิทธิ UCS/WEL
+// OFFSET 0 กัน planner แปลงเป็น semi-join ที่ไล่ข้อมูลทุกปีก่อนกรองวันที่ (เคยช้าจนโดน statement timeout)
 const HAS_RIGHT =
   'EXISTS (SELECT 1 FROM visit_pttype vr JOIN pttype pr ON pr.pttype = vr.pttype' +
-  ' WHERE vr.vn = o.vn AND pr.hipdata_code IN ' + RIGHT_CODES + ')';
+  ' WHERE vr.vn = o.vn AND pr.hipdata_code IN ' + RIGHT_CODES + ' OFFSET 0)';
 // แถวสิทธิ UCS/WEL ที่ UC/AE ยังว่าง
 const NEED_UCAE =
   'EXISTS (SELECT 1 FROM visit_pttype vr JOIN pttype pr ON pr.pttype = vr.pttype' +
